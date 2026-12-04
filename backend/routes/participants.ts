@@ -186,9 +186,12 @@ function checkoutDataFromPaystack(reference: string, tx: any): CheckoutData | nu
   const phoneE164 = toE164(rawPhone) || (String(rawPhone).trim() || '+0000000000');
   const paidAt = Date.parse(String(tx?.paid_at || tx?.created_at || '')) || Date.now();
 
-  if (!reference || !(CURRENCIES as readonly string[]).includes(currency) || !Number.isInteger(amountMinor) || amountMinor <= 0 || !EMAIL_RE.test(email)) {
+  if (!reference || !(CURRENCIES as readonly string[]).includes(currency) || !Number.isInteger(amountMinor) || amountMinor <= 0) {
     return null;
   }
+  const safeEmail = EMAIL_RE.test(email) ? email : `${reference.toLowerCase()}@recovered.local`;
+  const displayName = String(name).trim() || 'Anonymous (recovered)';
+  const needsReview = !EMAIL_RE.test(email) || !String(name).trim();
 
   return {
     v: 1,
@@ -201,7 +204,7 @@ function checkoutDataFromPaystack(reference: string, tx: any): CheckoutData | nu
     checkoutUrl: '',
     createdAt: paidAt,
     expiresAt: paidAt + 1000 * 60 * 60 * 24 * 30,
-    payer: { name: String(name).trim() || 'Participant', phoneE164, email },
+    payer: { name: displayName, phoneE164, email: safeEmail },
     country: typeof tx?.metadata?.country === 'string' ? tx.metadata.country : 'Unknown',
     state: typeof tx?.metadata?.state === 'string' ? tx.metadata.state : null,
     chapterZone: null,
@@ -216,7 +219,9 @@ function checkoutDataFromPaystack(reference: string, tx: any): CheckoutData | nu
     seats: 1,
     ticketTypeId: null as any,
     group: null,
-  };
+    _recovered: true,
+    _needsReview: needsReview,
+  } as any;
 }
 
 function checkoutDataFromFlutterwave(reference: string, tx: any): CheckoutData | null {
@@ -230,9 +235,12 @@ function checkoutDataFromFlutterwave(reference: string, tx: any): CheckoutData |
   const phoneE164 = toE164(rawPhone) || (String(rawPhone).trim() || '+0000000000');
   const paidAt = Date.parse(String(tx?.created_at || '')) || Date.now();
 
-  if (!reference || !(CURRENCIES as readonly string[]).includes(currency) || !Number.isInteger(amountMinor) || amountMinor <= 0 || !EMAIL_RE.test(email)) {
+  if (!reference || !(CURRENCIES as readonly string[]).includes(currency) || !Number.isInteger(amountMinor) || amountMinor <= 0) {
     return null;
   }
+  const safeEmail = EMAIL_RE.test(email) ? email : `${reference.toLowerCase()}@recovered.local`;
+  const displayName = String(name).trim() || 'Anonymous (recovered)';
+  const needsReview = !EMAIL_RE.test(email) || !String(name).trim();
 
   return {
     v: 1,
@@ -245,7 +253,7 @@ function checkoutDataFromFlutterwave(reference: string, tx: any): CheckoutData |
     checkoutUrl: '',
     createdAt: paidAt,
     expiresAt: paidAt + 1000 * 60 * 60 * 24 * 30,
-    payer: { name, phoneE164, email },
+    payer: { name: displayName, phoneE164, email: safeEmail },
     country: 'Unknown',
     state: null,
     chapterZone: null,
@@ -260,7 +268,9 @@ function checkoutDataFromFlutterwave(reference: string, tx: any): CheckoutData |
     seats: 1,
     ticketTypeId: null as any,
     group: null,
-  };
+    _recovered: true,
+    _needsReview: needsReview,
+  } as any;
 }
 
 async function recoverCheckoutDataFromProvider(reference: string): Promise<{ data: CheckoutData; raw: any } | null> {
@@ -747,9 +757,46 @@ async function verifyFlutterwave(data: CheckoutData): Promise<'paid' | 'pending'
 }
 
 
+async function ensureParticipantForPaidOrder(order: any): Promise<void> {
+  if (!order?._id) return;
+  const existing = await Participant.findOne({ orderId: order._id, deletedAt: null }).select('_id').lean();
+  if (existing) return;
+  const participantId = new mongoose.Types.ObjectId();
+  const rawQr = qrTokenFor(participantId);
+  try {
+    await Participant.create({
+      _id: participantId,
+      orderId: order._id,
+      groupId: null,
+      ticketTypeId: order.ticketTypeId || null,
+      refCode: generateRefCode(),
+      name: order.payerName || 'Anonymous (recovered)',
+      phoneE164: order.payerPhoneE164 || '+0000000000',
+      email: order.payerEmail || null,
+      country: order.country || null,
+      state: order.state || null,
+      chapterZone: null,
+      attendanceMode: order.attendanceMode || 'not_sure',
+      gender: order.gender || null,
+      firstTime: !!order.firstTime,
+      isChild: !!order.isMinor,
+      isMinor: !!order.isMinor,
+      guardianName: null,
+      guardianPhoneE164: null,
+      status: 'confirmed',
+      qrTokenHash: hashQrToken(rawQr),
+    });
+  } catch (err: any) {
+    if (err?.code !== 11000) throw err;
+  }
+}
+
 async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChargeId?: string | null; rawPayload?: unknown; webhookEventId?: string | null }): Promise<any> {
   const existing: any = await Order.findOne({ reference: data.reference }).lean();
-  if (existing?.status === PAID_STATUS) return existing;
+  if (existing?.status === PAID_STATUS) {
+    await ensureParticipantForPaidOrder(existing).catch((err) => console.error('[fulfill] ensure participant failed', { reference: data.reference, err: err?.message }));
+    return existing;
+  }
 
   const session = await mongoose.startSession();
   let order: any = null;
@@ -786,6 +833,8 @@ async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChar
           ticketTypeId: data.ticketTypeId,
           paidAt: new Date(),
           expiresAt: new Date(data.expiresAt),
+        recoveredFromProvider: !!(data as any)._recovered,
+        needsReview: !!(data as any)._needsReview,
         }],
         { session }
       );
@@ -807,6 +856,10 @@ async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChar
         },
         { upsert: true, session }
       );
+
+      if ((data as any)._recovered) {
+        await Order.updateOne({ _id: order._id }, { $set: { recoveredFromProvider: true, needsReview: !!(data as any)._needsReview } }, { session });
+      }
 
       let createdGroup: any = null;
       if (data.group) {
@@ -882,7 +935,7 @@ async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChar
 
   await PendingCheckout.updateOne(
     { reference: data.reference },
-    { $set: { status: 'paid', providerRef: data.providerRef || data.reference } }
+    { $set: { status: 'paid', providerRef: data.providerRef || data.reference, payload: { ...(data as any), _recovered: !!(data as any)._recovered, _needsReview: !!(data as any)._needsReview } } }
   ).catch(() => {});
 
   return Order.findOne({ reference: data.reference }).lean();
@@ -1329,6 +1382,10 @@ router.post('/checkout/verify', async (req: Request, res: Response) => {
     if (!reference) return res.status(400).json({ error: 'reference is required' });
 
     let order: any = await Order.findOne({ reference }).lean();
+    if (!order) {
+      const payment: any = await Payment.findOne({ $or: [{ providerRef: reference }, { providerChargeId: reference }] }).select('orderId').lean();
+      if (payment?.orderId) order = await Order.findById(payment.orderId).lean();
+    }
     const tokenData = readCheckout(req.body?.checkoutToken);
     const access = typeof req.body?.access === 'string' ? req.body.access : '';
     if (order?.status === PAID_STATUS) {
@@ -1355,6 +1412,8 @@ router.post('/checkout/verify', async (req: Request, res: Response) => {
           // ignore provider lookup failures; fall back to phone/access checks
         }
       }
+
+      try { await ensureParticipantForPaidOrder(order); } catch (e: any) { console.error('[verify] ensure participant failed', { reference, err: e?.message }); }
 
       return res.json({
         status: 'paid',
