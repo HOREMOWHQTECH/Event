@@ -337,7 +337,7 @@ router.post('/admin/payments/recover', authenticateStaff, requireRole('admin'), 
     const reference = typeof req.body?.reference === 'string' ? req.body.reference.trim() : '';
     if (!reference) return res.status(400).json({ error: 'reference is required' });
 
-    const appBase = (process.env.INTERNAL_API_BASE || `http://127.0.0.1:${process.env.PORT || 3000}`).replace(/\/+$/, '');
+    const appBase = (process.env.INTERNAL_API_BASE || `http://127.0.0.1:${process.env.PORT || 3000}`).replace(/[/]+$/, '');
     const r = await fetch(`${appBase}/api/checkout/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
