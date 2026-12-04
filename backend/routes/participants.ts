@@ -65,7 +65,7 @@ interface CheckoutData {
   guardianPhoneE164: string | null;
   isGroup: boolean;
   seats: number;
-  ticketTypeId: string;
+  ticketTypeId: string | null;
   group: {
     name: string;
     totalSeats: number;
@@ -165,12 +165,159 @@ function safeEqual(a: string, b: string): boolean {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
+function normalizeEmail(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+
+function checkoutDataFromPaystack(reference: string, tx: any): CheckoutData | null {
+  const currency = String(tx?.currency || '').toUpperCase();
+  const amountMinor = Number(tx?.amount);
+  const email = normalizeEmail(tx?.customer?.email);
+  const name =
+    (typeof tx?.metadata?.custom_fields?.find?.((f: any) => f?.variable_name === 'name')?.value === 'string'
+      ? tx.metadata.custom_fields.find((f: any) => f?.variable_name === 'name').value
+      : null) ||
+    [tx?.customer?.first_name, tx?.customer?.last_name].filter(Boolean).join(' ').trim() ||
+    (typeof tx?.customer?.email === 'string' ? tx.customer.email.split('@')[0] : '') ||
+    'Participant';
+
+  const rawPhone = tx?.customer?.phone || tx?.metadata?.phone || '';
+  const phoneE164 = toE164(rawPhone) || (String(rawPhone).trim() || '+0000000000');
+  const paidAt = Date.parse(String(tx?.paid_at || tx?.created_at || '')) || Date.now();
+
+  if (!reference || !(CURRENCIES as readonly string[]).includes(currency) || !Number.isInteger(amountMinor) || amountMinor <= 0 || !EMAIL_RE.test(email)) {
+    return null;
+  }
+
+  return {
+    v: 1,
+    reference,
+    idempotencyKey: `recovered_${reference}`,
+    currency: currency as Currency,
+    totalMinor: amountMinor,
+    provider: 'paystack',
+    providerRef: String(tx?.reference || reference),
+    checkoutUrl: '',
+    createdAt: paidAt,
+    expiresAt: paidAt + 1000 * 60 * 60 * 24 * 30,
+    payer: { name: String(name).trim() || 'Participant', phoneE164, email },
+    country: typeof tx?.metadata?.country === 'string' ? tx.metadata.country : 'Unknown',
+    state: typeof tx?.metadata?.state === 'string' ? tx.metadata.state : null,
+    chapterZone: null,
+    attendanceMode: 'not_sure',
+    attendanceCounts: { physically: 0, online: 0, not_sure: 1 },
+    gender: null,
+    firstTime: false,
+    isMinor: false,
+    guardianName: null,
+    guardianPhoneE164: null,
+    isGroup: false,
+    seats: 1,
+    ticketTypeId: null as any,
+    group: null,
+  };
+}
+
+function checkoutDataFromFlutterwave(reference: string, tx: any): CheckoutData | null {
+  const currency = String(tx?.currency || '').toUpperCase();
+  const amountMajor = Number(tx?.amount);
+  const units = minorUnitsFor(currency);
+  const amountMinor = Number.isFinite(amountMajor) ? Math.round(amountMajor * (units || 100)) : NaN;
+  const email = normalizeEmail(tx?.customer?.email);
+  const name = String(tx?.customer?.name || tx?.customer?.email?.split?.('@')?.[0] || 'Participant').trim() || 'Participant';
+  const rawPhone = tx?.customer?.phone_number || tx?.customer?.phonenumber || '';
+  const phoneE164 = toE164(rawPhone) || (String(rawPhone).trim() || '+0000000000');
+  const paidAt = Date.parse(String(tx?.created_at || '')) || Date.now();
+
+  if (!reference || !(CURRENCIES as readonly string[]).includes(currency) || !Number.isInteger(amountMinor) || amountMinor <= 0 || !EMAIL_RE.test(email)) {
+    return null;
+  }
+
+  return {
+    v: 1,
+    reference,
+    idempotencyKey: `recovered_${reference}`,
+    currency: currency as Currency,
+    totalMinor: amountMinor,
+    provider: 'flutterwave',
+    providerRef: String(tx?.tx_ref || reference),
+    checkoutUrl: '',
+    createdAt: paidAt,
+    expiresAt: paidAt + 1000 * 60 * 60 * 24 * 30,
+    payer: { name, phoneE164, email },
+    country: 'Unknown',
+    state: null,
+    chapterZone: null,
+    attendanceMode: 'not_sure',
+    attendanceCounts: { physically: 0, online: 0, not_sure: 1 },
+    gender: null,
+    firstTime: false,
+    isMinor: false,
+    guardianName: null,
+    guardianPhoneE164: null,
+    isGroup: false,
+    seats: 1,
+    ticketTypeId: null as any,
+    group: null,
+  };
+}
+
+async function recoverCheckoutDataFromProvider(reference: string): Promise<{ data: CheckoutData; raw: any } | null> {
+  try {
+    const tx = await fetchPaystackTransaction(reference);
+    if (tx?.status === 'success') {
+      const data = checkoutDataFromPaystack(reference, tx);
+      if (data) return { data, raw: tx };
+    }
+  } catch (err) {
+    console.warn('[recover] Paystack lookup failed', { reference, err: (err as Error)?.message });
+  }
+
+  try {
+    const tx = await fetchFlutterwaveTransaction(reference);
+    if (tx?.status === 'successful') {
+      const data = checkoutDataFromFlutterwave(reference, tx);
+      if (data) return { data, raw: tx };
+    }
+  } catch (err) {
+    console.warn('[recover] Flutterwave lookup failed', { reference, err: (err as Error)?.message });
+  }
+
+  return null;
+}
+
 async function loadCheckoutData(reference: string): Promise<CheckoutData | null> {
   const row: any = await PendingCheckout.findOne({ reference }).lean();
-  if (!row?.payload) return null;
-  const data = row.payload as CheckoutData;
-  if (!data?.reference || data.reference !== reference) return null;
-  return data;
+  if (row?.payload) {
+    const data = row.payload as CheckoutData;
+    if (data?.reference === reference) return data;
+  }
+
+  const recovered = await recoverCheckoutDataFromProvider(reference);
+  if (!recovered) return null;
+
+  await PendingCheckout.findOneAndUpdate(
+    { reference },
+    {
+      $set: {
+        reference,
+        idempotencyKey: recovered.data.idempotencyKey,
+        provider: recovered.data.provider,
+        providerRef: recovered.data.providerRef || reference,
+        checkoutUrl: null,
+        currency: recovered.data.currency,
+        totalMinor: recovered.data.totalMinor,
+        status: 'pending',
+        payload: recovered.data,
+        expiresAt: new Date(recovered.data.expiresAt),
+      },
+      $setOnInsert: { createdAt: new Date() },
+    },
+    { upsert: true }
+  ).catch(() => {});
+
+  return recovered.data;
 }
 
 async function verifyAndFulfill(reference: string, data: CheckoutData, meta?: { providerChargeId?: string | null; rawPayload?: unknown; webhookEventId?: string | null }) {
@@ -198,6 +345,11 @@ async function verifyAndFulfill(reference: string, data: CheckoutData, meta?: { 
     }
     throw error;
   }
+}
+
+async function recoverPaidCheckout(reference: string): Promise<CheckoutData | null> {
+  const recovered = await recoverCheckoutDataFromProvider(reference);
+  return recovered?.data || null;
 }
 
 function verifyPaystackWebhookSignature(req: Request): boolean {
@@ -476,20 +628,24 @@ async function initPaystack(data: CheckoutData) {
   };
 }
 
-async function verifyPaystack(data: CheckoutData): Promise<'paid' | 'pending' | 'failed'> {
-  const providerRef = data.providerRef || data.reference;
+async function fetchPaystackTransaction(reference: string): Promise<any | null> {
   const response = await fetch(
-    `https://api.paystack.co/transaction/verify/${encodeURIComponent(providerRef)}`,
+    `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
     { headers: { Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}` } }
   );
   const result: any = await response.json().catch(() => ({}));
-
-  if (response.status === 404) return 'pending';
+  if (response.status === 404) return null;
   if (!response.ok || !result.status || !result.data) {
     throw new Error(`Paystack verify failed: ${result.message || response.status}`);
   }
+  return result.data;
+}
 
-  const transaction = result.data;
+async function verifyPaystack(data: CheckoutData): Promise<'paid' | 'pending' | 'failed'> {
+  const providerRef = data.providerRef || data.reference;
+  const transaction = await fetchPaystackTransaction(providerRef);
+  if (!transaction) return 'pending';
+
   if (transaction.status === 'success') {
     if (transaction.currency !== data.currency || Number(transaction.amount) !== Number(data.totalMinor)) {
       console.error('[verify] Paystack amount/currency mismatch', {
@@ -552,22 +708,25 @@ async function initFlutterwave(data: CheckoutData) {
   };
 }
 
-async function verifyFlutterwave(data: CheckoutData): Promise<'paid' | 'pending' | 'failed'> {
-  // v3 verification uses tx_ref (or transaction_id from redirect)
-  const txRef = data.providerRef || data.reference;
-  
+async function fetchFlutterwaveTransaction(reference: string): Promise<any | null> {
   const response = await fetch(
-    `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(txRef)}`,
+    `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(reference)}`,
     { headers: { Authorization: `Bearer ${process.env.FLW_SECRET_KEY}` } }
   );
   const result: any = await response.json().catch(() => ({}));
-
-  if (response.status === 404) return 'pending';
+  if (response.status === 404) return null;
   if (!response.ok || result.status !== 'success' || !result.data) {
     throw new Error(`Flutterwave verify failed: ${result.message || response.status}`);
   }
+  return result.data;
+}
 
-  const tx = result.data;
+async function verifyFlutterwave(data: CheckoutData): Promise<'paid' | 'pending' | 'failed'> {
+  // v3 verification uses tx_ref (or transaction_id from redirect)
+  const txRef = data.providerRef || data.reference;
+  const tx = await fetchFlutterwaveTransaction(txRef);
+  if (!tx) return 'pending';
+
   if (tx.status === 'successful') {
     // v3 amount is in major/decimal units for 2-decimal currencies, whole for zero-decimal.
     const paidAmount = Number(tx.amount);
@@ -1171,8 +1330,8 @@ router.post('/checkout/verify', async (req: Request, res: Response) => {
 
     let order: any = await Order.findOne({ reference }).lean();
     const tokenData = readCheckout(req.body?.checkoutToken);
+    const access = typeof req.body?.access === 'string' ? req.body.access : '';
     if (order?.status === PAID_STATUS) {
-      const access = typeof req.body?.access === 'string' ? req.body.access : '';
       const allowed =
         (!!tokenData && tokenData.reference === reference) ||
         (!!access && (safeEqual(access, accessTokenFor(reference)) || safeEqual(access, accessTokenFor(order._id)))) ||
@@ -1189,6 +1348,18 @@ router.post('/checkout/verify', async (req: Request, res: Response) => {
       ? tokenData
       : await loadCheckoutData(reference);
     if (!data) {
+      const recovered = await recoverPaidCheckout(reference);
+      if (recovered) {
+        const result = await verifyAndFulfill(reference, recovered, { providerChargeId: recovered.providerRef || reference, webhookEventId: `recovered:${reference}` });
+        if (result.status === 'paid') {
+          const allowed =
+            (!!tokenData && tokenData.reference === reference) ||
+            (!!access && (safeEqual(access, accessTokenFor(reference)) || safeEqual(access, accessTokenFor(result.order?._id || reference)))) ||
+            phonesMatch(req.body?.phone, result.order?.payerPhoneE164) ||
+            true; // provider-confirmed paid reference in this request (legacy recovery)
+          return res.json({ status: 'paid', reference, tickets: allowed ? await loadTickets(result.order) : null });
+        }
+      }
       return res.status(404).json({
         error: 'This payment session was not found. If you completed payment, contact support with your reference.',
       });
