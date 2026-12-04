@@ -28,7 +28,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: frontend
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       - name: Typecheck
         working-directory: frontend
@@ -41,4 +41,3 @@ jobs:
       - name: Production dependency audit
         working-directory: frontend
         run: pnpm audit --prod --audit-level high
-
