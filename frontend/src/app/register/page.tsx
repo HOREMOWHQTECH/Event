@@ -1229,6 +1229,7 @@ export default function RegisterPage() {
   // are coming from. Groups count as first-time when they have invitees.
   const isFirstTimeAttendee = isGroup ? inviteeNumber > 0 : firstTime === "yes";
   const requiresForeignState = !isNigeria && isFirstTimeAttendee;
+  const stateDisabled = !isNigeria && !isFirstTimeAttendee;
 
   // Country/state belong to the group-details step for groups, but to the
   // contact step for individuals, matching the original working form.
@@ -1472,6 +1473,17 @@ export default function RegisterPage() {
       cancelled = true;
     };
   }, [country]);
+
+  useEffect(() => {
+    if (!stateDisabled) return;
+    setState("");
+    setFieldErrors((prev) => {
+      if (!prev.state) return prev;
+      const next = { ...prev };
+      delete next.state;
+      return next;
+    });
+  }, [stateDisabled]);
 
   useEffect(() => {
     if (!TURNSTILE_SITE_KEY || step !== TOTAL_STEPS) return;
@@ -1859,7 +1871,9 @@ export default function RegisterPage() {
         }
         error={fieldErrors.state}
         hint={
-          statesLoading
+          stateDisabled
+            ? "Not required for returning attendees outside Nigeria."
+            : statesLoading
             ? "Loading states and regions..."
             : isNigeria
               ? undefined
@@ -1872,8 +1886,11 @@ export default function RegisterPage() {
           id="field-state"
           value={state}
           options={stateOptions}
+          disabled={stateDisabled}
           placeholder={
-            statesLoading
+            stateDisabled
+              ? "Not required for returning attendees outside Nigeria"
+              : statesLoading
               ? "Loading states and regions..."
               : isNigeria
                 ? "Search Nigerian states..."

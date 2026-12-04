@@ -155,14 +155,14 @@ export function GalleryCollage() {
     >
       <style dangerouslySetInnerHTML={{ __html: GC_CSS }} />
 
-      <div className="px-6 py-8 sm:px-10 sm:py-10 lg:px-12">
-        <div className="landing-card relative mx-auto max-w-4xl overflow-hidden">
+      <div className="px-[3px] sm:px-8 lg:px-8 xl:px-10">
+        <div className="landing-card relative mx-auto max-w-[1320px] overflow-hidden">
           <div
             aria-hidden
             className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-[#8EE3D6] opacity-[0.10] blur-3xl"
           />
 
-          <div className="relative flex flex-col gap-6 px-6 py-8 sm:px-10 sm:py-10 lg:flex-row lg:items-end lg:justify-between lg:px-12 lg:py-9">
+          <div className="relative flex flex-col gap-6 px-6 py-8 sm:px-10 sm:py-10 lg:flex-row lg:items-end lg:justify-between lg:px-8 lg:py-9 xl:px-10">
             <div className="min-w-0 max-w-[650px]">
               <div className="flex items-center gap-3">
                 <span aria-hidden className="h-px w-8 bg-[#8EE3D6]" />
@@ -194,7 +194,7 @@ export function GalleryCollage() {
           <div
             role="group"
             aria-label="Conference photographs"
-            className="gc-viewport flex pb-8 pl-4 pr-4 sm:pl-8 sm:pr-8 lg:pl-12 lg:pr-12"
+            className="gc-viewport mx-auto flex max-w-[1320px] px-[3px] pb-8 sm:px-8 lg:px-8 xl:px-10"
           >
             <div className="gc-marquee">
               {[0, 1].map((copy) => (

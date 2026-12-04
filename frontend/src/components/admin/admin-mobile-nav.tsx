@@ -47,7 +47,8 @@ export function AdminMobileNav({ user, role }: AdminMobileNavProps) {
         onClick={() => setOpen(true)}
         aria-label="Open admin navigation"
         aria-expanded={open}
-        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-[#0E1020] shadow-sm md:hidden"
+        aria-controls="admin-mobile-nav"
+        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-[#0E1020] shadow-sm active:bg-gray-50 md:hidden"
       >
         <Menu className="h-5 w-5" />
       </button>
@@ -66,9 +67,9 @@ export function AdminMobileNav({ user, role }: AdminMobileNavProps) {
             className="absolute inset-0 h-full w-full bg-[#0E1020]/60 backdrop-blur-[2px]"
           />
 
-          <div className="relative flex h-full w-[min(88vw,320px)] flex-col bg-[#0E1020] text-gray-300 shadow-2xl">
+          <div id="admin-mobile-nav" className="relative flex h-full w-[min(86vw,320px)] max-w-[320px] flex-col bg-[#0E1020] text-gray-300 shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/10 p-4">
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <span className="text-sm font-black tracking-wide text-white">IHGC 2026</span>
                 <span className="rounded bg-[#8EE3D6] px-1.5 py-0.5 text-[10px] font-bold text-[#0E1020]">
                   {user.role === "admin" ? "ADMIN" : "STAFF"}
@@ -81,26 +82,26 @@ export function AdminMobileNav({ user, role }: AdminMobileNavProps) {
                   onClick={() => setOpen(false)}
                   aria-label="Close admin navigation"
                   autoFocus
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-300 hover:bg-white/10 hover:text-white"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-300 hover:bg-white/10 hover:text-white"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto overscroll-contain">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <AdminNav variant="drawer" role={role} onNavigate={() => setOpen(false)} />
             </div>
 
             <div className="space-y-1 border-t border-white/10 p-4 text-[11px]">
-              <div className="font-semibold text-white">{user.fullName}</div>
+              <div className="truncate font-semibold text-white">{user.fullName}</div>
               <div className="font-bold uppercase tracking-wider text-[#8EE3D6]">{user.role}</div>
               <div className="text-gray-400">Kwali, Abuja • Africa/Lagos</div>
-              <div className="flex items-center justify-between pt-3">
+              <div className="flex items-center justify-between gap-3 pt-3">
                 <Link
                   href="/"
                   onClick={() => setOpen(false)}
-                  className="text-[10px] text-[#8EE3D6] hover:underline"
+                  className="text-[11px] font-medium text-[#8EE3D6] hover:underline"
                 >
                   ← Public Site
                 </Link>

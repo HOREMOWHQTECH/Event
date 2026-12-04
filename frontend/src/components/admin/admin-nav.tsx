@@ -33,13 +33,13 @@ export function AdminNav({ variant = "sidebar", role, onNavigate }: AdminNavProp
               href={item.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-2 text-[11px] font-semibold transition-colors ${
                 active
-                  ? "border-transparent bg-[#0E1020] text-white"
-                  : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-[#0E1020]"
+                  ? "border-[#0E1020] bg-[#0E1020] text-white shadow-sm"
+                  : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50 hover:text-[#0E1020]"
               }`}
             >
-              <item.icon className={`h-3.5 w-3.5 ${active ? "text-[#8EE3D6]" : "text-gray-400"}`} />
+              <item.icon className={`h-3.5 w-3.5 ${active ? "text-[#8EE3D6]" : "text-gray-500"}`} />
               {item.label}
             </Link>
           );
@@ -51,7 +51,7 @@ export function AdminNav({ variant = "sidebar", role, onNavigate }: AdminNavProp
   const isDrawer = variant === "drawer";
 
   return (
-    <nav aria-label="Admin sections" className="space-y-1 p-3">
+    <nav aria-label="Admin sections" className={`space-y-1 ${isDrawer ? "p-3" : "p-3"}`}>
       {items.map((item) => {
         const active = isActive(pathname, item.href);
         return (
@@ -60,19 +60,21 @@ export function AdminNav({ variant = "sidebar", role, onNavigate }: AdminNavProp
             href={item.href}
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-xs font-semibold transition-colors ${
+            className={`flex items-center gap-3 rounded-xl px-3.5 font-semibold transition-colors ${
+              isDrawer ? "py-3 text-sm" : "py-2.5 text-xs"
+            } ${
               active
-                ? "bg-white/10 text-white"
+                ? "bg-white/12 text-white ring-1 ring-white/10"
                 : "text-gray-300 hover:bg-white/5 hover:text-white"
             }`}
           >
-            <item.icon className={`h-4 w-4 ${active ? "text-[#8EE3D6]" : "text-gray-400"}`} />
-            <span>{item.label}</span>
+            <item.icon className={`h-4 w-4 shrink-0 ${active ? "text-[#8EE3D6]" : "text-gray-400"}`} />
+            <span className="min-w-0 truncate">{item.label}</span>
           </Link>
         );
       })}
       {isDrawer && (
-        <p className="px-3.5 pt-3 text-[10px] leading-relaxed text-gray-500">
+        <p className="px-3.5 pt-4 text-[11px] leading-relaxed text-gray-500">
           Swipe the strip above the page for quick access, or use this menu for the full console.
         </p>
       )}
