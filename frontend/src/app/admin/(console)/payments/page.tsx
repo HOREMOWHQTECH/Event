@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { formatMoneyMinor, SupportedCurrency } from "@/config/currencies";
+import { RecoverPaymentForm } from "./recover-payment";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,8 @@ export default async function AdminPaymentsPage() {
           Verified online payments (Paystack / Flutterwave). No pending or manual-transfer records are stored.
         </p>
       </div>
+
+      <RecoverPaymentForm />
 
       {errorMsg && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">

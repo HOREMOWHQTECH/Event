@@ -9,6 +9,7 @@ import { CURRENCIES } from '../constants/enums.ts';
 import { authenticateStaff, requireRole } from './auth.ts';
 import { listPaidPayments, recordGateScan } from '../lib/gate-scan.ts';
 
+
 const router = express.Router();
 
 function accessTokenFor(orderId: unknown): string {
@@ -330,6 +331,26 @@ async function paymentsHandler(_req: Request, res: Response) {
 
 router.get('/admin/payments', authenticateStaff, requireRole('admin'), paymentsHandler);
 router.get('/admin/orders', authenticateStaff, requireRole('admin'), paymentsHandler);
+
+router.post('/admin/payments/recover', authenticateStaff, requireRole('admin'), async (req: Request, res: Response) => {
+  try {
+    const reference = typeof req.body?.reference === 'string' ? req.body.reference.trim() : '';
+    if (!reference) return res.status(400).json({ error: 'reference is required' });
+
+    const appBase = (process.env.INTERNAL_API_BASE || `http://127.0.0.1:${process.env.PORT || 3000}`).replace(/\/+$/, '');
+    const r = await fetch(`${appBase}/api/checkout/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reference }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) return res.status(r.status).json(data);
+    return res.json(data);
+  } catch (err: any) {
+    console.error('[POST /admin/payments/recover] error:', err);
+    return res.status(502).json({ error: err?.message || 'Could not recover payment' });
+  }
+});
 
 router.get(
   '/admin/tickets/:reference',

@@ -1332,10 +1332,29 @@ router.post('/checkout/verify', async (req: Request, res: Response) => {
     const tokenData = readCheckout(req.body?.checkoutToken);
     const access = typeof req.body?.access === 'string' ? req.body.access : '';
     if (order?.status === PAID_STATUS) {
-      const allowed =
+      let allowed =
         (!!tokenData && tokenData.reference === reference) ||
         (!!access && (safeEqual(access, accessTokenFor(reference)) || safeEqual(access, accessTokenFor(order._id)))) ||
         phonesMatch(req.body?.phone, order.payerPhoneE164);
+
+      // Recovery path: a real paid provider reference can retrieve its ticket.
+      if (!allowed) {
+        try {
+          const paystackTx = await fetchPaystackTransaction(reference);
+          if (paystackTx?.status === 'success' && String(paystackTx?.currency || '').toUpperCase() === order.currency && Number(paystackTx?.amount) === Number(order.totalMinor)) {
+            allowed = true;
+          } else {
+            const flwTx = await fetchFlutterwaveTransaction(reference);
+            const units = minorUnitsFor(order.currency);
+            const flwAmountMinor = Number.isFinite(Number(flwTx?.amount)) ? Math.round(Number(flwTx.amount) * (units || 100)) : NaN;
+            if (flwTx?.status === 'successful' && String(flwTx?.currency || '').toUpperCase() === order.currency && flwAmountMinor === Number(order.totalMinor)) {
+              allowed = true;
+            }
+          }
+        } catch {
+          // ignore provider lookup failures; fall back to phone/access checks
+        }
+      }
 
       return res.json({
         status: 'paid',
