@@ -159,8 +159,8 @@ export function ConferenceVideo() {
       aria-label="IHGC 2026 conference video"
       className="cv-auto relative"
     >
-      <div className="px-6 py-10 sm:px-10 sm:py-12 lg:px-12">
-        <div className="mx-auto max-w-4xl">
+      <div className="px-[3px] py-10 sm:px-8 sm:py-12 lg:px-8 xl:px-10">
+        <div className="mx-auto max-w-[1320px]">
           <div className="rounded-[28px] border border-[#1F2937] bg-[#0B0F1A] p-3 shadow-[0_24px_60px_rgba(3,12,24,0.28)] sm:p-4">
             <div className="relative aspect-video w-full overflow-hidden rounded-[18px] bg-black ring-1 ring-white/10">
               <iframe

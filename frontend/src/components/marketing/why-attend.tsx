@@ -302,7 +302,7 @@ export function WhyAttend() {
         <div className="wa-spot" />
       </div>
 
-      <div className="relative mx-auto w-full max-w-[1320px] px-5 pb-8 pt-8 sm:px-8 sm:pt-10 lg:px-12 lg:pb-6 lg:pt-10">
+      <div className="relative mx-auto w-full max-w-[1320px] px-5 pb-8 pt-8 sm:px-8 sm:pt-10 lg:px-8 lg:pb-6 lg:pt-10 xl:px-10">
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12 xl:gap-16">
           <div className="flex flex-col items-start lg:col-span-5">
             <div className="flex items-center gap-2.5">

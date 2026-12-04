@@ -31,7 +31,7 @@ export function FlyerSection() {
   return (
     <section data-scene="arrival" data-enter className="cv-auto relative overflow-hidden py-12 lg:py-10">
       <div className="px-[3px] sm:px-8 lg:px-8 xl:px-10">
-        <div className="relative overflow-hidden">
+        <div className="relative mx-auto max-w-[1320px] overflow-hidden">
           <div
             aria-hidden
             className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-[#8EE3D6] opacity-[0.10] blur-3xl"

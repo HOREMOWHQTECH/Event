@@ -224,7 +224,7 @@ router.get(
           { $match: { status: 'paid' } },
           {
             $group: {
-              _id: { $ifNull: ['$currency', 'NGN'] },
+              _id: { $toUpper: { $ifNull: ['$currency', 'NGN'] } },
               orders: { $sum: 1 },
               seats: { $sum: { $ifNull: ['$seats', 0] } },
               grossMinor: { $sum: { $ifNull: ['$totalMinor', 0] } },

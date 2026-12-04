@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 
-import { Order, Payment } from '../schema/orders.ts';
+import { Order, Payment, PendingCheckout } from '../schema/orders.ts';
 import {
   ATTENDANCE_MODES,
   CURRENCIES,
@@ -14,7 +14,7 @@ import {
 } from '../constants/enums.ts';
 import { TicketType, Participant, Group, GroupSeat } from '../schema/participants.ts';
 import { EventSettings } from '../schema/settings.ts';
-import { defaultPriceMinor, toMinor } from '../constants/currency-rates.ts';
+import { defaultPriceMinor, minorUnitsFor, toMinor } from '../constants/currency-rates.ts';
 import { toE164 } from '../lib/phone.ts';
 import { markViolation } from '../lib/security.ts';
 
@@ -24,6 +24,17 @@ const router = express.Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PAID_STATUS = 'paid';
+
+function providerAmountForCheckout(data: CheckoutData): number {
+  const units = minorUnitsFor(data.currency);
+  return units === 1 ? data.totalMinor : data.totalMinor / units;
+}
+
+function amountsMatchCurrency(currency: string, providerAmount: number, expectedMinor: number): boolean {
+  const units = minorUnitsFor(currency);
+  if (units === 1) return Math.round(providerAmount) === Math.round(expectedMinor);
+  return Math.abs(providerAmount - expectedMinor / units) <= 0.01;
+}
 
 type Gender = 'male' | 'female';
 type AttendanceMode = 'physically' | 'online' | 'not_sure';
@@ -149,6 +160,52 @@ function safeEqual(a: string, b: string): boolean {
   const y = Buffer.from(b);
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
+
+async function loadCheckoutData(reference: string): Promise<CheckoutData | null> {
+  const row: any = await PendingCheckout.findOne({ reference }).lean();
+  if (!row?.payload) return null;
+  const data = row.payload as CheckoutData;
+  if (!data?.reference || data.reference !== reference) return null;
+  return data;
+}
+
+async function verifyAndFulfill(reference: string, data: CheckoutData, meta?: { providerChargeId?: string | null; rawPayload?: unknown; webhookEventId?: string | null }) {
+  const existing: any = await Order.findOne({ reference }).lean();
+  if (existing?.status === PAID_STATUS) return { status: 'paid' as const, order: existing };
+
+  const outcome = data.provider === 'paystack'
+    ? await verifyPaystack(data)
+    : await verifyFlutterwave(data);
+
+  if (outcome !== 'paid') {
+    if (outcome === 'failed') {
+      await PendingCheckout.updateOne({ reference }, { $set: { status: 'failed' } }).catch(() => {});
+    }
+    return { status: outcome, order: null };
+  }
+
+  try {
+    const order = await fulfillPaidOrder(data, meta);
+    return { status: 'paid' as const, order };
+  } catch (error: any) {
+    if (error?.code === 11000) {
+      const order = await Order.findOne({ reference }).lean();
+      if (order?.status === PAID_STATUS) return { status: 'paid' as const, order };
+    }
+    throw error;
+  }
+}
+
+function verifyPaystackWebhookSignature(req: Request): boolean {
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  const sig = req.get('x-paystack-signature');
+  if (!secret || !sig) return false;
+  const raw = (req as any).rawBody;
+  const payload = Buffer.isBuffer(raw) ? raw : Buffer.from(JSON.stringify(req.body || {}));
+  const hash = crypto.createHmac('sha512', secret).update(payload).digest('hex');
+  return safeEqual(hash, sig);
+}
+
 
 function phonesMatch(a: unknown, b: unknown): boolean {
   const da = String(a || '').replace(/\D/g, '');
@@ -460,7 +517,7 @@ async function initFlutterwave(data: CheckoutData) {
     },
     body: JSON.stringify({
       tx_ref: data.reference,
-      amount: data.totalMinor / 100, // v3 uses decimal amounts
+      amount: providerAmountForCheckout(data), // v3 uses decimal/major units
       currency: data.currency,
       redirect_url: `${frontendUrl()}/payment/status?ref=${encodeURIComponent(data.reference)}&access=${encodeURIComponent(accessTokenFor(data.reference))}&ck=${encodeURIComponent(callbackToken)}`,
       customer: {
@@ -508,15 +565,15 @@ async function verifyFlutterwave(data: CheckoutData): Promise<'paid' | 'pending'
 
   const tx = result.data;
   if (tx.status === 'successful') {
-    // v3 amount is in decimals
-    const paidDecimal = Number(tx.amount);
-    const expectedDecimal = data.totalMinor / 100;
-    
-    if (tx.currency !== data.currency || Math.abs(paidDecimal - expectedDecimal) > 0.01) {
+    // v3 amount is in major/decimal units for 2-decimal currencies, whole for zero-decimal.
+    const paidAmount = Number(tx.amount);
+
+    if (tx.currency !== data.currency || !amountsMatchCurrency(data.currency, paidAmount, data.totalMinor)) {
       console.error('[verify] Flutterwave amount/currency mismatch', {
         reference: data.reference,
-        paid: paidDecimal,
-        expected: expectedDecimal,
+        paid: paidAmount,
+        expectedMinor: data.totalMinor,
+        currency: data.currency,
       });
       return 'failed';
     }
@@ -527,7 +584,10 @@ async function verifyFlutterwave(data: CheckoutData): Promise<'paid' | 'pending'
 }
 
 
-async function fulfillPaidOrder(data: CheckoutData): Promise<any> {
+async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChargeId?: string | null; rawPayload?: unknown; webhookEventId?: string | null }): Promise<any> {
+  const existing: any = await Order.findOne({ reference: data.reference }).lean();
+  if (existing?.status === PAID_STATUS) return existing;
+
   const session = await mongoose.startSession();
   let order: any = null;
 
@@ -567,16 +627,22 @@ async function fulfillPaidOrder(data: CheckoutData): Promise<any> {
         { session }
       );
 
-      await Payment.create(
-        [{
-          orderId: order._id,
-          provider: data.provider,
-          providerRef: data.providerRef,
-          status: 'completed',
-          currency: data.currency,
-          amountMinor: data.totalMinor,
-        }],
-        { session }
+      await Payment.findOneAndUpdate(
+        { provider: data.provider, providerRef: data.providerRef || data.reference },
+        {
+          $set: {
+            orderId: order._id,
+            provider: data.provider,
+            providerRef: data.providerRef || data.reference,
+            providerChargeId: paymentMeta?.providerChargeId || data.providerRef || data.reference,
+            status: 'completed',
+            currency: data.currency,
+            amountMinor: data.totalMinor,
+            rawPayload: paymentMeta?.rawPayload ?? null,
+            webhookEventId: paymentMeta?.webhookEventId || null,
+          },
+        },
+        { upsert: true, session }
       );
 
       let createdGroup: any = null;
@@ -647,10 +713,16 @@ async function fulfillPaidOrder(data: CheckoutData): Promise<any> {
       }
     });
 
-    return order;
   } finally {
     session.endSession();
   }
+
+  await PendingCheckout.updateOne(
+    { reference: data.reference },
+    { $set: { status: 'paid', providerRef: data.providerRef || data.reference } }
+  ).catch(() => {});
+
+  return order;
 }
 
 
@@ -931,6 +1003,26 @@ router.post('/checkout/initialize', async (req: Request, res: Response) => {
         ? await initPaystack(data)
         : await initFlutterwave(data);
       const complete: CheckoutData = { ...data, ...info };
+
+      await PendingCheckout.findOneAndUpdate(
+        { reference: complete.reference },
+        {
+          $set: {
+            reference: complete.reference,
+            idempotencyKey: complete.idempotencyKey,
+            provider: complete.provider,
+            providerRef: complete.providerRef || null,
+            checkoutUrl: complete.checkoutUrl,
+            currency: complete.currency,
+            totalMinor: complete.totalMinor,
+            status: 'pending',
+            payload: complete,
+            expiresAt: new Date(complete.expiresAt),
+          },
+        },
+        { upsert: true, returnDocument: 'after' }
+      );
+
       return res.status(201).json({
         reference: complete.reference,
         checkoutUrl: complete.checkoutUrl,
@@ -1074,11 +1166,11 @@ router.post('/checkout/verify', async (req: Request, res: Response) => {
     if (!reference) return res.status(400).json({ error: 'reference is required' });
 
     let order: any = await Order.findOne({ reference }).lean();
+    const tokenData = readCheckout(req.body?.checkoutToken);
     if (order?.status === PAID_STATUS) {
       const access = typeof req.body?.access === 'string' ? req.body.access : '';
-      const data = readCheckout(req.body?.checkoutToken);
       const allowed =
-        (!!data && data.reference === reference) ||
+        (!!tokenData && tokenData.reference === reference) ||
         (!!access && (safeEqual(access, accessTokenFor(reference)) || safeEqual(access, accessTokenFor(order._id)))) ||
         phonesMatch(req.body?.phone, order.payerPhoneE164);
 
@@ -1089,10 +1181,12 @@ router.post('/checkout/verify', async (req: Request, res: Response) => {
       });
     }
 
-    const data = readCheckout(req.body?.checkoutToken);
-    if (!data || data.reference !== reference) {
-      return res.status(409).json({
-        error: 'This checkout session is no longer available on this device. Please register again or contact support.',
+    const data = (tokenData && tokenData.reference === reference)
+      ? tokenData
+      : await loadCheckoutData(reference);
+    if (!data) {
+      return res.status(404).json({
+        error: 'This payment session was not found. If you completed payment, contact support with your reference.',
       });
     }
 
@@ -1104,25 +1198,10 @@ router.post('/checkout/verify', async (req: Request, res: Response) => {
           : '');
     if (providerRef && !data.providerRef) data.providerRef = providerRef;
 
-    const outcome = data.provider === 'paystack'
-      ? await verifyPaystack(data)
-      : await verifyFlutterwave(data);
+    const result = await verifyAndFulfill(reference, data, { providerChargeId: providerRef || data.providerRef || null });
+    if (result.status !== 'paid') return res.json({ status: result.status, reference });
 
-    if (outcome !== 'paid') return res.json({ status: outcome, reference });
-
-    try {
-      order = await fulfillPaidOrder(data);
-    } catch (error: any) {
-      if (error?.code === 11000) {
-        order = await Order.findOne({ reference }).lean();
-        if (order?.status === PAID_STATUS) {
-          return res.json({ status: 'paid', reference, tickets: await loadTickets(order) });
-        }
-      }
-      throw error;
-    }
-
-    return res.json({ status: 'paid', reference, tickets: await loadTickets(order) });
+    return res.json({ status: 'paid', reference, tickets: await loadTickets(result.order) });
   } catch (error) {
     console.error('[POST /checkout/verify] error:', error);
     return res.status(502).json({ error: 'Could not confirm payment yet. Please retry.' });
@@ -1149,42 +1228,77 @@ router.post('/webhooks/flutterwave', async (req: Request, res: Response) => {
 
     if (event !== 'charge.completed' || !data) return;
 
-    const txRef = data.tx_ref;
+    const txRef = typeof data.tx_ref === 'string' ? data.tx_ref.trim() : '';
     const flwStatus = data.status;
     const txId = data.id;
 
     if (flwStatus !== 'successful' || !txRef) return;
 
-    const order: any = await Order.findOne({ reference: txRef });
-    if (!order) {
-      console.warn('[webhook/flutterwave] order not found', { txRef });
+    const existing: any = await Order.findOne({ reference: txRef }).lean();
+    if (existing?.status === PAID_STATUS) return;
+
+    const checkout = await loadCheckoutData(txRef);
+    if (!checkout) {
+      console.warn('[webhook/flutterwave] pending checkout not found', { txRef });
       return;
     }
 
-    if (order.status === PAID_STATUS) return;
-
-    await Payment.findOneAndUpdate(
-      { orderId: order._id, provider: 'flutterwave' },
-      {
-        $set: {
-          status: 'completed',
-          providerRef: String(txId),
-          webhookEventId: String(txId),
-          rawPayload: payload,
-        },
-      },
-      { upsert: false }
-    );
-
-    if (order.status !== PAID_STATUS) {
-      console.log('[webhook/flutterwave] fulfilling order from webhook', { txRef });
-      // If your verify endpoint failed to run (e.g. user closed browser), 
-      // you can trigger a fulfillment here. However, since Flutterwave v3 webhooks 
-      // don't include the full customer custom metadata (like group sizes) by default, 
-      // it's safer to let the user re-verify via /checkout/verify.
+    // Verify with Flutterwave API before fulfillment (never trust webhook payload alone).
+    const verified = await verifyFlutterwave({ ...checkout, providerRef: txRef });
+    if (verified !== 'paid') {
+      console.warn('[webhook/flutterwave] verification not paid', { txRef, verified });
+      return;
     }
+
+    await verifyAndFulfill(txRef, { ...checkout, providerRef: txRef }, {
+      providerChargeId: txId ? String(txId) : null,
+      rawPayload: payload,
+      webhookEventId: txId ? String(txId) : txRef,
+    });
+    console.log('[webhook/flutterwave] fulfilled', { txRef });
   } catch (error) {
     console.error('[POST /webhooks/flutterwave] error:', error);
+  }
+});
+
+router.post('/webhooks/paystack', async (req: Request, res: Response) => {
+  try {
+    if (!verifyPaystackWebhookSignature(req)) {
+      console.warn('[webhook/paystack] Invalid signature');
+      return res.status(401).end();
+    }
+
+    const payload = req.body || {};
+    res.status(200).end();
+
+    if (payload.event !== 'charge.success') return;
+    const data = payload.data || {};
+    const reference = typeof data.reference === 'string' ? data.reference.trim() : '';
+    if (!reference || data.status !== 'success') return;
+
+    const existing: any = await Order.findOne({ reference }).lean();
+    if (existing?.status === PAID_STATUS) return;
+
+    const checkout = await loadCheckoutData(reference);
+    if (!checkout) {
+      console.warn('[webhook/paystack] pending checkout not found', { reference });
+      return;
+    }
+
+    const verified = await verifyPaystack({ ...checkout, providerRef: reference });
+    if (verified !== 'paid') {
+      console.warn('[webhook/paystack] verification not paid', { reference, verified });
+      return;
+    }
+
+    await verifyAndFulfill(reference, { ...checkout, providerRef: reference }, {
+      providerChargeId: String(data.id || reference),
+      rawPayload: payload,
+      webhookEventId: String(payload.id || data.id || reference),
+    });
+    console.log('[webhook/paystack] fulfilled', { reference });
+  } catch (error) {
+    console.error('[POST /webhooks/paystack] error:', error);
   }
 });
 

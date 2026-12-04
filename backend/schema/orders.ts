@@ -300,6 +300,40 @@ paymentSchema.index({ provider: 1, webhookEventId: 1 }, { unique: true, sparse: 
 paymentSchema.index({ provider: 1, status: 1 });
 
 
+export interface PendingCheckoutDoc extends mongoose.Document {
+  reference: string;
+  idempotencyKey: string;
+  provider: (typeof PAYMENT_PROVIDERS)[number];
+  providerRef: string | null;
+  checkoutUrl?: string | null;
+  currency: (typeof CURRENCIES)[number];
+  totalMinor: number;
+  status: 'pending' | 'paid' | 'failed';
+  payload: unknown;
+  expiresAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const pendingCheckoutSchema = new mongoose.Schema<PendingCheckoutDoc>(
+  {
+    reference: { type: String, required: true, maxlength: 32, unique: true, trim: true },
+    idempotencyKey: { type: String, required: true, maxlength: 128, unique: true, trim: true },
+    provider: { type: String, enum: PAYMENT_PROVIDERS, required: true },
+    providerRef: { type: String, maxlength: 255, trim: true, default: null },
+    checkoutUrl: { type: String, maxlength: 2048, trim: true, default: null },
+    currency: { type: String, enum: CURRENCIES, required: true },
+    totalMinor: { type: Number, required: true, min: 0 },
+    status: { type: String, enum: ['pending', 'paid', 'failed'], required: true, default: 'pending' },
+    payload: { type: mongoose.Schema.Types.Mixed, required: true },
+    expiresAt: { type: Date, default: null },
+  },
+  { collection: 'pending_checkouts', timestamps: true }
+);
+
+pendingCheckoutSchema.index({ status: 1, updatedAt: -1 });
+pendingCheckoutSchema.index({ provider: 1, providerRef: 1 });
+
 export const Order =
   (mongoose.models.Order as mongoose.Model<OrderDoc>) ||
   mongoose.model<OrderDoc>('Order', orderSchema);
@@ -307,3 +341,7 @@ export const Order =
 export const Payment =
   (mongoose.models.Payment as mongoose.Model<PaymentDoc>) ||
   mongoose.model<PaymentDoc>('Payment', paymentSchema);
+
+export const PendingCheckout =
+  (mongoose.models.PendingCheckout as mongoose.Model<PendingCheckoutDoc>) ||
+  mongoose.model<PendingCheckoutDoc>('PendingCheckout', pendingCheckoutSchema);
