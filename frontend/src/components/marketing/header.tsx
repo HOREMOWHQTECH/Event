@@ -23,6 +23,7 @@ export function Header() {
     { label: "Ministers", href: "/ministers" },
     { label: "Camp Info", href: "/camp-info" },
     { label: "Find My Tickets", href: "/find-my-tickets" },
+    { label: "Recover Ticket", href: "/ticket/resend" },
     { label: "FAQ", href: "/faq" },
     { label: "Contact", href: "/contact" },
   ];
