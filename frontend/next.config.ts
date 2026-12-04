@@ -1,5 +1,12 @@
 import type { NextConfig } from "next";
 
+const backendOrigin = (
+  process.env.BACKEND_URL ||
+  process.env.API_BASE_URL ||
+  process.env.NEXT_PUBLIC_API_BASE ||
+  ""
+).replace(/\\/+$/, "");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
@@ -9,6 +16,15 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 60 * 60 * 24,
     qualities: [75, 82, 90, 95], 
     localPatterns: [{ pathname: "/images/**" }, { pathname: "/gallery/**" }],
+  },
+  async rewrites() {
+    if (!backendOrigin) return [];
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${backendOrigin}/api/:path*`,
+      },
+    ];
   },
 };
 

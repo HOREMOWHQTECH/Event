@@ -100,6 +100,14 @@ function checkoutSecret(): string {
   return secret;
 }
 
+function qrSecret(): string {
+  const secret = process.env.QR_TOKEN_SECRET || process.env.CHECKOUT_TOKEN_SECRET;
+  if (!secret || secret.length < 16) {
+    throw new Error('QR_TOKEN_SECRET or CHECKOUT_TOKEN_SECRET must be set (min 16 chars)');
+  }
+  return secret;
+}
+
 function hmac(value: string): string {
   return crypto.createHmac('sha256', checkoutSecret()).update(value).digest('base64url');
 }
@@ -132,20 +140,16 @@ function readCheckout(token: unknown): CheckoutData | null {
 }
 
 function qrTokenFor(participantId: unknown): string {
-  const secret = process.env.QR_TOKEN_SECRET;
-  if (!secret || secret.length < 16) throw new Error('QR_TOKEN_SECRET is not set (min 16 chars)');
   return crypto
-    .createHmac('sha256', secret)
+    .createHmac('sha256', qrSecret())
     .update(`participant:${String(participantId)}`)
     .digest('base64url')
     .slice(0, 32);
 }
 
 function accessTokenFor(value: unknown): string {
-  const secret = process.env.QR_TOKEN_SECRET;
-  if (!secret || secret.length < 16) throw new Error('QR_TOKEN_SECRET is not set (min 16 chars)');
   return crypto
-    .createHmac('sha256', secret)
+    .createHmac('sha256', qrSecret())
     .update(`order-access:${String(value)}`)
     .digest('base64url')
     .slice(0, 32);
@@ -722,7 +726,7 @@ async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChar
     { $set: { status: 'paid', providerRef: data.providerRef || data.reference } }
   ).catch(() => {});
 
-  return order;
+  return Order.findOne({ reference: data.reference }).lean();
 }
 
 

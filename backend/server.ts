@@ -65,6 +65,12 @@ app.use(cors({
   allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
 }));
 
+app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+  if (err?.type === "entity.too.large") return res.status(413).json({ error: "Request too large" });
+  if (err instanceof SyntaxError) return res.status(400).json({ error: "Invalid JSON body" });
+  next(err);
+});
+
 app.use(express.json({
   limit: "1mb",
   verify: (req: any, _res, buf) => { req.rawBody = buf; },
