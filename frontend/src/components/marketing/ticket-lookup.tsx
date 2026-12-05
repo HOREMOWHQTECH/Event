@@ -34,6 +34,42 @@ type LookupTicket = {
   bundle: TicketBundle;
 };
 
+type LookupPrefill = {
+  name?: string;
+  phone?: string;
+  email?: string;
+  country?: string;
+  state?: string;
+  chapterZone?: string;
+  attendanceMode?: "physically" | "online" | "not_sure";
+  gender?: "male" | "female" | "";
+  firstTime?: boolean;
+  isMinor?: boolean;
+  guardianName?: string;
+  guardianPhone?: string;
+  groupName?: string;
+  totalSeats?: number;
+  leaderName?: string;
+  leaderPhone?: string;
+  leaderEmail?: string;
+};
+
+type LookupOrder = {
+  reference: string;
+  isGroup: boolean;
+  groupName: string | null;
+  currency: string;
+  totalMinor: number;
+  participantCount: number;
+  needsDetails: boolean;
+  prefill?: LookupPrefill;
+};
+
+type LookupResponse = {
+  tickets?: LookupTicket[];
+  orders?: LookupOrder[];
+};
+
 function TicketResult({ entry }: { entry: LookupTicket }) {
   const [qr, setQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -145,11 +181,281 @@ function TicketResult({ entry }: { entry: LookupTicket }) {
   );
 }
 
+function RepairOrderDetails({
+  order,
+  phone,
+  onSaved,
+}: {
+  order: LookupOrder;
+  phone: string;
+  onSaved: (reference: string, data: LookupResponse) => void;
+}) {
+  const prefill = order.prefill || {};
+  const isGroup = order.isGroup;
+  const [name, setName] = useState(prefill.name || "");
+  const [contactPhone, setContactPhone] = useState(prefill.phone || phone);
+  const [email, setEmail] = useState(prefill.email || "");
+  const [country, setCountry] = useState(prefill.country || "Nigeria");
+  const [stateName, setStateName] = useState(prefill.state || "");
+  const [chapterZone, setChapterZone] = useState(prefill.chapterZone || "");
+  const [attendanceMode, setAttendanceMode] = useState<"physically" | "online" | "not_sure">(
+    prefill.attendanceMode || "not_sure"
+  );
+  const [gender, setGender] = useState<"male" | "female" | "">(prefill.gender || "");
+  const [firstTime, setFirstTime] = useState(!!prefill.firstTime);
+  const [isMinor, setIsMinor] = useState(!!prefill.isMinor);
+  const [guardianName, setGuardianName] = useState(prefill.guardianName || "");
+  const [guardianPhone, setGuardianPhone] = useState(prefill.guardianPhone || "");
+  const [groupName, setGroupName] = useState(prefill.groupName || "");
+  const [leaderName, setLeaderName] = useState(prefill.leaderName || "");
+  const [leaderPhone, setLeaderPhone] = useState(prefill.leaderPhone || "");
+  const [leaderEmail, setLeaderEmail] = useState(prefill.leaderEmail || "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(`${API_BASE}/api/tickets/recover-details`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reference: order.reference,
+          lookupPhone: phone,
+          phone: contactPhone,
+          name,
+          email,
+          country,
+          state: stateName,
+          chapterZone,
+          attendanceMode,
+          gender: isGroup ? null : gender || null,
+          firstTime,
+          isMinor: isGroup ? false : isMinor,
+          guardianName: isGroup || !isMinor ? null : guardianName,
+          guardianPhone: isGroup || !isMinor ? null : guardianPhone,
+          groupName: isGroup ? groupName : null,
+          leaderName: isGroup ? leaderName : null,
+          leaderPhone: isGroup ? leaderPhone : null,
+          leaderEmail: isGroup ? leaderEmail : null,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not save these details.");
+      onSaved(order.reference, data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save these details.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="rounded-lg border border-amber-200 bg-amber-50/60 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-bold text-[#92400E]">Complete your ticket details</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
+            Payment is confirmed for <span className="font-mono font-semibold">{order.reference}</span>. Add the
+            missing details below so the QR code and attendance records are accurate.
+          </p>
+        </div>
+        {isGroup && (
+          <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#0E7A6E]">
+            {prefill.totalSeats || order.participantCount} paid seats
+          </span>
+        )}
+      </div>
+
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <label className="text-[11px] font-semibold text-gray-600">
+          Full name
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+            autoComplete="name"
+            className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+          />
+        </label>
+        <label className="text-[11px] font-semibold text-gray-600">
+          Phone
+          <input
+            type="tel"
+            value={contactPhone}
+            onChange={(event) => setContactPhone(event.target.value)}
+            required
+            autoComplete="tel"
+            className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+          />
+        </label>
+        <label className="text-[11px] font-semibold text-gray-600">
+          Email (optional)
+          <input
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            autoComplete="email"
+            className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+          />
+        </label>
+        <label className="text-[11px] font-semibold text-gray-600">
+          Country
+          <input
+            value={country}
+            onChange={(event) => setCountry(event.target.value)}
+            required
+            autoComplete="country-name"
+            className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+          />
+        </label>
+        <label className="text-[11px] font-semibold text-gray-600">
+          State {country.trim().toLowerCase() === "nigeria" ? "" : "(optional)"}
+          <input
+            value={stateName}
+            onChange={(event) => setStateName(event.target.value)}
+            required={country.trim().toLowerCase() === "nigeria"}
+            className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+          />
+        </label>
+        <label className="text-[11px] font-semibold text-gray-600">
+          Attendance
+          <select
+            value={attendanceMode}
+            onChange={(event) =>
+              setAttendanceMode(event.target.value as "physically" | "online" | "not_sure")
+            }
+            className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+          >
+            <option value="physically">Physical</option>
+            <option value="online">Online</option>
+            <option value="not_sure">Not sure</option>
+          </select>
+        </label>
+
+        {!isGroup && (
+          <>
+            <label className="text-[11px] font-semibold text-gray-600">
+              Gender
+              <select
+                value={gender}
+                onChange={(event) => setGender(event.target.value as "male" | "female" | "")}
+                required
+                className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+              >
+                <option value="">Select gender</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </label>
+            <label className="text-[11px] font-semibold text-gray-600">
+              Chapter / zone (optional)
+              <input
+                value={chapterZone}
+                onChange={(event) => setChapterZone(event.target.value)}
+                className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-[11px] font-semibold text-gray-600">
+              <input type="checkbox" checked={firstTime} onChange={(event) => setFirstTime(event.target.checked)} />
+              First time attending
+            </label>
+            <label className="flex items-center gap-2 text-[11px] font-semibold text-gray-600">
+              <input type="checkbox" checked={isMinor} onChange={(event) => setIsMinor(event.target.checked)} />
+              Minor / child
+            </label>
+            {isMinor && (
+              <>
+                <label className="text-[11px] font-semibold text-gray-600">
+                  Guardian name
+                  <input
+                    value={guardianName}
+                    onChange={(event) => setGuardianName(event.target.value)}
+                    required
+                    className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+                  />
+                </label>
+                <label className="text-[11px] font-semibold text-gray-600">
+                  Guardian phone
+                  <input
+                    type="tel"
+                    value={guardianPhone}
+                    onChange={(event) => setGuardianPhone(event.target.value)}
+                    required
+                    className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+                  />
+                </label>
+              </>
+            )}
+          </>
+        )}
+
+        {isGroup && (
+          <>
+            <label className="text-[11px] font-semibold text-gray-600">
+              Group / chapter / zone name
+              <input
+                value={groupName}
+                onChange={(event) => setGroupName(event.target.value)}
+                required
+                className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+              />
+            </label>
+            <label className="text-[11px] font-semibold text-gray-600">
+              Group leader name
+              <input
+                value={leaderName}
+                onChange={(event) => setLeaderName(event.target.value)}
+                className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+              />
+            </label>
+            <label className="text-[11px] font-semibold text-gray-600">
+              Group leader phone
+              <input
+                type="tel"
+                value={leaderPhone}
+                onChange={(event) => setLeaderPhone(event.target.value)}
+                className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+              />
+            </label>
+            <label className="text-[11px] font-semibold text-gray-600">
+              Group leader email (optional)
+              <input
+                type="email"
+                value={leaderEmail}
+                onChange={(event) => setLeaderEmail(event.target.value)}
+                className="mt-1 h-9 w-full rounded-lg border border-gray-200 bg-white px-2 text-xs outline-none focus:border-[#0E7A6E]"
+              />
+            </label>
+          </>
+        )}
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-2 text-[11px] text-red-600">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={saving}
+        className="mt-3 inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#0E1020] px-4 text-xs font-semibold text-white disabled:opacity-50"
+      >
+        {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+        {saving ? "Saving..." : "Save details"}
+      </button>
+    </form>
+  );
+}
+
 /** Ticket-desk widget: list every paid QR tied to a phone number. */
 export function TicketLookup() {
   const [phone, setPhone] = useState("+234 ");
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<LookupTicket[] | null>(null);
+  const [orders, setOrders] = useState<LookupOrder[]>([]);
   const [searchedPhone, setSearchedPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -158,6 +464,7 @@ export function TicketLookup() {
     setLoading(true);
     setError(null);
     setResults(null);
+    setOrders([]);
     setSearchedPhone(phone.trim());
 
     try {
@@ -166,15 +473,32 @@ export function TicketLookup() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone: phone.trim() }),
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Could not look up tickets right now.");
+      const data: LookupResponse = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error((data as { error?: string }).error || "Could not look up tickets right now.");
       setResults(Array.isArray(data.tickets) ? data.tickets : []);
+      setOrders(Array.isArray(data.orders) ? data.orders : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not look up tickets right now.");
     } finally {
       setLoading(false);
     }
   };
+
+  const applyRepair = (reference: string, data: LookupResponse) => {
+    const repairedOrder = Array.isArray(data.orders) ? data.orders[0] : undefined;
+    const repairedTickets = Array.isArray(data.tickets) ? data.tickets : [];
+    setOrders((previous) =>
+      previous.map((order) =>
+        order.reference === reference && repairedOrder ? repairedOrder : order
+      )
+    );
+    setResults((previous) => [
+      ...(previous || []).filter((ticket) => ticket.reference !== reference),
+      ...repairedTickets,
+    ]);
+  };
+
+  const needsDetails = orders.filter((order) => order.needsDetails);
 
   return (
     <section data-scene="sea" data-enter className="cv-auto relative overflow-hidden py-12 lg:py-16">
@@ -232,8 +556,24 @@ export function TicketLookup() {
               <p className="text-center text-xs font-semibold text-gray-500">
                 {results.length > 0
                   ? `${results.length} QR code${results.length === 1 ? "" : "s"} found for ${searchedPhone}`
-                  : `No paid tickets found for ${searchedPhone}.`}
+                  : needsDetails.length > 0
+                    ? `Paid registration found for ${searchedPhone}. Complete the details below to get the QR code.`
+                    : `No paid tickets found for ${searchedPhone}.`}
               </p>
+
+              {needsDetails.length > 0 && (
+                <div className="mt-4 space-y-3">
+                  {needsDetails.map((order) => (
+                    <RepairOrderDetails
+                      key={order.reference}
+                      order={order}
+                      phone={searchedPhone}
+                      onSaved={applyRepair}
+                    />
+                  ))}
+                </div>
+              )}
+
               {results.length > 0 && (
                 <div className="mt-4 space-y-3">
                   {results.map((entry) => (

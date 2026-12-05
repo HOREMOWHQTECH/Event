@@ -332,7 +332,15 @@ async function loadCheckoutData(reference: string): Promise<CheckoutData | null>
 
 async function verifyAndFulfill(reference: string, data: CheckoutData, meta?: { providerChargeId?: string | null; rawPayload?: unknown; webhookEventId?: string | null }) {
   const existing: any = await Order.findOne({ reference }).lean();
-  if (existing?.status === PAID_STATUS) return { status: 'paid' as const, order: existing };
+  if (existing?.status === PAID_STATUS) {
+    await syncPaidOrderDetails(existing, data).catch((err) =>
+      console.error('[fulfill] sync existing order details failed', {
+        reference,
+        err: err?.message,
+      })
+    );
+    return { status: 'paid' as const, order: existing };
+  }
 
   const outcome = data.provider === 'paystack'
     ? await verifyPaystack(data)
@@ -564,12 +572,17 @@ async function verifyTurnstile(token: unknown, ip?: string): Promise<boolean> {
 async function loadTickets(order: any) {
   let participants: any[] = await Participant.find({ orderId: order._id, deletedAt: null }).lean();
   if (participants.length === 0 && order?.status === PAID_STATUS) {
-    await ensureParticipantForPaidOrder(order);
+    try {
+      await ensureParticipantForPaidOrder(order);
+    } catch (err: any) {
+      console.error('[loadTickets] ensure participant failed', { reference: order.reference, err: err?.message });
+    }
     participants = await Participant.find({ orderId: order._id, deletedAt: null }).lean();
   }
   const group: any = order.isGroup
     ? await Group.findOne({ orderId: order._id }).lean()
     : null;
+  const detailState = orderDetailsState(order, participants, group);
 
   return {
     order: {
@@ -595,6 +608,66 @@ async function loadTickets(order: any) {
           qrToken: groupTokenFor(order._id),
         }
       : null,
+    ...detailState,
+  };
+}
+
+function publicTicketEntries(bundle: any) {
+  const safeBundle = {
+    order: bundle.order,
+    participants: bundle.participants,
+    group: bundle.group
+      ? {
+          id: bundle.group.id,
+          totalSeats: bundle.group.totalSeats,
+          claimedSeats: bundle.group.claimedSeats,
+          qrToken: bundle.group.qrToken,
+        }
+      : null,
+    needsDetails: !!bundle.needsDetails,
+    prefill: bundle.prefill,
+  };
+
+  const entries: any[] = [];
+  if (bundle.group) {
+    entries.push({
+      id: bundle.group.id,
+      kind: 'group',
+      name: bundle.order.groupName || `${bundle.order.reference} Group`,
+      reference: bundle.order.reference,
+      identifier: `${bundle.group.totalSeats} paid participants`,
+      note: 'One scan checks in the whole group',
+      qrToken: bundle.group.qrToken,
+      bundle: safeBundle,
+    });
+  }
+
+  for (const participant of bundle.participants) {
+    entries.push({
+      id: participant.id,
+      kind: 'individual',
+      name: participant.name,
+      reference: bundle.order.reference,
+      identifier: participant.refCode,
+      note: bundle.order.isGroup ? 'Group seat' : 'Individual ticket',
+      qrToken: participant.qrToken,
+      bundle: safeBundle,
+    });
+  }
+
+  return entries;
+}
+
+function publicOrderSummary(bundle: any) {
+  return {
+    reference: bundle.order.reference,
+    isGroup: bundle.order.isGroup,
+    groupName: bundle.order.groupName,
+    currency: bundle.order.currency,
+    totalMinor: bundle.order.totalMinor,
+    participantCount: bundle.participants.length,
+    needsDetails: !!bundle.needsDetails,
+    prefill: bundle.prefill,
   };
 }
 
@@ -774,8 +847,413 @@ async function resolveTicketTypeId(raw: unknown): Promise<mongoose.Types.ObjectI
   return anyType?._id || null;
 }
 
-async function ensureParticipantForPaidOrder(order: any): Promise<void> {
+function cleanText(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function hasRealName(value: unknown): boolean {
+  const name = cleanText(value, 255);
+  return !!name && name !== 'Anonymous (recovered)';
+}
+
+function hasRealPhone(value: unknown): boolean {
+  const digits = String(value || '').replace(/\D/g, '');
+  return digits.length >= 10;
+}
+
+function isPlaceholderParticipant(participant: any): boolean {
+  return !hasRealName(participant?.name) || !hasRealPhone(participant?.phoneE164);
+}
+
+function orderDetailsState(order: any, participants: any[], group: any) {
+  const firstParticipant = participants[0] || null;
+  const country = cleanText(order?.country, 64);
+  const missingParticipant =
+    participants.length === 0 ||
+    participants.some(
+      (participant) => isPlaceholderParticipant(participant) || (!!order?.isGroup && !participant.groupId)
+    );
+  const missingPayer =
+    !hasRealName(order?.payerName) ||
+    !hasRealPhone(order?.payerPhoneE164) ||
+    !country ||
+    country === 'Unknown' ||
+    (!order?.state && country === 'Nigeria');
+  const missingGroup =
+    !!order?.isGroup &&
+    (!group ||
+      !cleanText(group.chapterZoneName, 255) ||
+      !hasRealName(group.leaderName) ||
+      !hasRealPhone(group.leaderPhoneE164));
+  const missingIndividual =
+    !order?.isGroup && (!(GENDERS as readonly string[]).includes(order?.gender));
+
+  return {
+    needsDetails: missingParticipant || missingPayer || missingGroup || missingIndividual,
+    prefill: {
+      registrationType: order?.isGroup ? 'group' : 'individual',
+      name: hasRealName(order?.payerName) ? order.payerName : '',
+      phone: hasRealPhone(order?.payerPhoneE164) ? order.payerPhoneE164 : '',
+      email: order?.payerEmail && !order.payerEmail.endsWith('@recovered.local') ? order.payerEmail : '',
+      country: country && country !== 'Unknown' ? country : '',
+      state: order?.state || '',
+      chapterZone: firstParticipant?.chapterZone || group?.chapterZoneName || '',
+      attendanceMode: attendanceModeOrFallback(order?.attendanceMode),
+      gender: (GENDERS as readonly string[]).includes(order?.gender) ? order.gender : '',
+      firstTime: !!order?.firstTime,
+      isMinor: !!order?.isMinor,
+      guardianName: firstParticipant?.guardianName || '',
+      guardianPhone: firstParticipant?.guardianPhoneE164 || '',
+      groupName: order?.groupName || group?.chapterZoneName || '',
+      totalSeats: group?.totalSeats || order?.seats || (order?.isGroup ? 2 : 1),
+      leaderName: group?.leaderName || (hasRealName(order?.payerName) ? order.payerName : ''),
+      leaderPhone: group?.leaderPhoneE164 || (hasRealPhone(order?.payerPhoneE164) ? order.payerPhoneE164 : ''),
+      leaderEmail: group?.leaderEmail || order?.payerEmail || '',
+    },
+  };
+}
+
+type PaidOrderDetails = {
+  isGroup: boolean;
+  name: string;
+  phoneE164: string;
+  email: string | null;
+  country: string;
+  state: string | null;
+  chapterZone: string | null;
+  attendanceMode: AttendanceMode;
+  gender: Gender | null;
+  firstTime: boolean;
+  isMinor: boolean;
+  guardianName: string | null;
+  guardianPhoneE164: string | null;
+  groupName: string | null;
+  seats: number;
+  leaderName: string;
+  leaderPhoneE164: string;
+  leaderEmail: string | null;
+};
+
+async function savePaidOrderDetails(order: any, details: PaidOrderDetails, needsReview: boolean) {
+  const ticketTypeId = await resolveTicketTypeId(order.ticketTypeId);
+  if (!ticketTypeId) throw new Error('No ticket type configured');
+
+  const seats = details.isGroup ? Math.max(2, details.seats) : 1;
+  const attendanceCounts = {
+    physically: details.attendanceMode === 'physically' ? seats : 0,
+    online: details.attendanceMode === 'online' ? seats : 0,
+    not_sure: details.attendanceMode === 'not_sure' ? seats : 0,
+  };
+
+  await Order.updateOne(
+    { _id: order._id },
+    {
+      $set: {
+        payerName: details.name,
+        payerPhoneE164: details.phoneE164,
+        payerEmail: details.email,
+        country: details.country,
+        state: details.state,
+        isGroup: details.isGroup,
+        groupName: details.isGroup ? details.groupName : null,
+        attendanceMode: details.attendanceMode,
+        attendanceCounts,
+        gender: details.isGroup ? null : details.gender,
+        firstTime: details.isGroup ? false : details.firstTime,
+        isMinor: details.isGroup ? false : details.isMinor,
+        seats,
+        ticketTypeId,
+        needsReview,
+      },
+    }
+  );
+
+  let group: any = null;
+  if (details.isGroup) {
+    group = await Group.findOne({ orderId: order._id });
+    const groupFields = {
+      chapterZoneName: details.groupName || `${order.reference} Group`,
+      leaderName: details.leaderName,
+      leaderPhoneE164: details.leaderPhoneE164,
+      leaderEmail: details.leaderEmail,
+      country: details.country,
+      state: details.state,
+      totalSeats: seats,
+      attendanceCounts,
+    };
+
+    if (group) {
+      group.chapterZoneName = groupFields.chapterZoneName;
+      group.leaderName = groupFields.leaderName;
+      group.leaderPhoneE164 = groupFields.leaderPhoneE164;
+      group.leaderEmail = groupFields.leaderEmail;
+      group.country = groupFields.country;
+      group.state = groupFields.state;
+      group.totalSeats = groupFields.totalSeats;
+      group.claimedSeats = Math.max(1, Number(group.claimedSeats) || 0);
+      group.attendanceCounts = groupFields.attendanceCounts;
+      await group.save();
+    } else {
+      group = await Group.create({
+        orderId: order._id,
+        ...groupFields,
+        genderCounts: { male: 0, female: 0 },
+        firstTimeCounts: { yes: 0, no: 0 },
+        inviteeCount: 0,
+        hasChildren: false,
+        childCount: 0,
+        claimedSeats: seats,
+        managementToken: generateToken(32),
+      });
+    }
+  }
+
+  const existing: any = await Participant.findOne({ orderId: order._id, deletedAt: null });
+  let participantId: mongoose.Types.ObjectId;
+  const participantFields = {
+    groupId: group ? group._id : null,
+    ticketTypeId,
+    name: details.name,
+    phoneE164: details.phoneE164,
+    email: details.email,
+    country: details.country,
+    state: details.state,
+    chapterZone: details.isGroup ? details.groupName : details.chapterZone,
+    attendanceMode: details.attendanceMode,
+    gender: details.isGroup ? null : details.gender,
+    firstTime: details.isGroup ? false : details.firstTime,
+    isChild: details.isGroup ? false : details.isMinor,
+    isMinor: details.isGroup ? false : details.isMinor,
+    guardianName: details.isGroup ? null : details.guardianName,
+    guardianPhoneE164: details.isGroup ? null : details.guardianPhoneE164,
+  };
+
+  if (existing) {
+    participantId = existing._id;
+    await Participant.updateOne(
+      { _id: existing._id },
+      {
+        $set: {
+          ...participantFields,
+          status: existing.status === 'checked_in' ? 'checked_in' : 'confirmed',
+        },
+      }
+    );
+  } else {
+    participantId = new mongoose.Types.ObjectId();
+    const rawQr = qrTokenFor(participantId);
+    await Participant.create({
+      _id: participantId,
+      orderId: order._id,
+      refCode: generateRefCode(),
+      ...participantFields,
+      status: 'confirmed',
+      qrTokenHash: hashQrToken(rawQr),
+    });
+  }
+
+  if (group) {
+    const seatCount = await GroupSeat.countDocuments({ groupId: group._id });
+    if (seatCount < seats) {
+      const seatsToCreate = [];
+      for (let index = seatCount; index < seats; index++) {
+        seatsToCreate.push({
+          groupId: group._id,
+          inviteCode: generateToken(12),
+          participantId: null,
+          isClaimed: false,
+          claimedAt: null,
+        });
+      }
+      if (seatsToCreate.length) await GroupSeat.insertMany(seatsToCreate, { ordered: true });
+    }
+
+    const claimed = await GroupSeat.findOne({ groupId: group._id, isClaimed: true }).select('_id').lean();
+    if (!claimed) {
+      const firstSeat: any = await GroupSeat.findOne({ groupId: group._id }).sort({ createdAt: 1 }).lean();
+      if (firstSeat) {
+        await GroupSeat.updateOne(
+          { _id: firstSeat._id },
+          { $set: { participantId, isClaimed: true, claimedAt: new Date() } }
+        );
+      }
+    }
+  }
+
+  return { participantId, group };
+}
+
+async function repairPaidOrderDetails(order: any, rawDetails: any) {
+  const isGroup = !!order.isGroup;
+  const name = cleanText(rawDetails?.name, 255);
+  if (!hasRealName(name)) throw new Error('Full name is required');
+
+  const phoneE164 = toE164(cleanText(rawDetails?.phone, 32));
+  if (!phoneE164) {
+    throw new Error('Phone number is invalid. Use a format like +234 801 234 5678 or 08012345678.');
+  }
+
+  const emailRaw = cleanText(rawDetails?.email, 255).toLowerCase();
+  if (emailRaw && !EMAIL_RE.test(emailRaw)) throw new Error('Email address is invalid');
+  const email = emailRaw || null;
+
+  const country = cleanText(rawDetails?.country, 64) || cleanText(order.country, 64) || 'Nigeria';
+  const state = cleanText(rawDetails?.state, 128) || null;
+  if (!state && country === 'Nigeria') throw new Error('State is required for Nigerian residents');
+
+  const attendanceMode = attendanceModeOrFallback(rawDetails?.attendanceMode);
+  const gender = (GENDERS as readonly string[]).includes(rawDetails?.gender)
+    ? (rawDetails.gender as Gender)
+    : null;
+  const firstTime = rawDetails?.firstTime === true;
+  const isMinor = !isGroup && rawDetails?.isMinor === true;
+
+  if (!isGroup && !gender) throw new Error('Please select Gender: Male or Female.');
+
+  let guardianName: string | null = null;
+  let guardianPhoneE164: string | null = null;
+  if (isMinor) {
+    guardianName = cleanText(rawDetails?.guardianName, 255) || null;
+    guardianPhoneE164 = toE164(cleanText(rawDetails?.guardianPhone, 32));
+    if (!guardianName || !guardianPhoneE164) {
+      throw new Error('Guardian name and valid guardian phone are required for a minor');
+    }
+  }
+
+  const existingGroup: any = isGroup ? await Group.findOne({ orderId: order._id }).lean() : null;
+  const groupName = isGroup
+    ? cleanText(rawDetails?.groupName, 255) || order.groupName || existingGroup?.chapterZoneName || ''
+    : null;
+  if (isGroup && !groupName) throw new Error('Group/chapter/zone name is required');
+
+  const seats = isGroup
+    ? Math.max(2, Number(existingGroup?.totalSeats) || Number(order.seats) || 2)
+    : 1;
+  const leaderName = isGroup ? cleanText(rawDetails?.leaderName, 255) || name : name;
+  const leaderPhoneE164 = isGroup
+    ? toE164(cleanText(rawDetails?.leaderPhone, 32)) || phoneE164
+    : phoneE164;
+  const leaderEmail = isGroup
+    ? cleanText(rawDetails?.leaderEmail, 255).toLowerCase() || email
+    : email;
+
+  const details: PaidOrderDetails = {
+    isGroup,
+    name,
+    phoneE164,
+    email,
+    country,
+    state,
+    chapterZone: cleanText(rawDetails?.chapterZone, 255) || null,
+    attendanceMode,
+    gender,
+    firstTime,
+    isMinor,
+    guardianName,
+    guardianPhoneE164,
+    groupName,
+    seats,
+    leaderName,
+    leaderPhoneE164,
+    leaderEmail,
+  };
+
+  await savePaidOrderDetails(order, details, false);
+  return details;
+}
+
+async function syncPaidOrderDetails(order: any, data: CheckoutData | null | undefined) {
+  if (!data) {
+    await ensureParticipantForPaidOrder(order);
+    return;
+  }
+
+  const participants: any[] = await Participant.find({ orderId: order._id, deletedAt: null }).lean();
+  const group: any = order.isGroup ? await Group.findOne({ orderId: order._id }).lean() : null;
+  const state = orderDetailsState(order, participants, group);
+  if (!state.needsDetails) return;
+
+  const incomingName = data.payer?.name;
+  const incomingPhone = data.payer?.phoneE164;
+  const incomingEmail =
+    data.payer?.email && !String(data.payer.email).endsWith('@recovered.local') ? data.payer.email : null;
+  const country =
+    cleanText(data.country, 64) && data.country !== 'Unknown'
+      ? data.country
+      : cleanText(order.country, 64) && order.country !== 'Unknown'
+        ? order.country
+        : 'Nigeria';
+
+  const details: PaidOrderDetails = {
+    isGroup: !!order.isGroup,
+    name: hasRealName(incomingName)
+      ? cleanText(incomingName, 255)
+      : hasRealName(order.payerName)
+        ? order.payerName
+        : 'Anonymous (recovered)',
+    phoneE164: hasRealPhone(incomingPhone)
+      ? toE164(incomingPhone) || order.payerPhoneE164 || '+0000000000'
+      : hasRealPhone(order.payerPhoneE164)
+        ? order.payerPhoneE164
+        : '+0000000000',
+    email: incomingEmail || order.payerEmail || null,
+    country,
+    state: data.state || order.state || null,
+    chapterZone: data.chapterZone || participants[0]?.chapterZone || group?.chapterZoneName || null,
+    attendanceMode: attendanceModeOrFallback(data.attendanceMode || order.attendanceMode),
+    gender: data.gender || order.gender || null,
+    firstTime: !!data.firstTime || !!order.firstTime,
+    isMinor: !!data.isMinor || !!order.isMinor,
+    guardianName: data.guardianName || participants[0]?.guardianName || null,
+    guardianPhoneE164: data.guardianPhoneE164 || participants[0]?.guardianPhoneE164 || null,
+    groupName: group?.chapterZoneName || order.groupName || data.group?.name || null,
+    seats: Number(group?.totalSeats) || Number(order.seats) || (order.isGroup ? 2 : 1),
+    leaderName:
+      group?.leaderName ||
+      (hasRealName(incomingName) ? cleanText(incomingName, 255) : order.payerName || 'Anonymous (recovered)'),
+    leaderPhoneE164:
+      group?.leaderPhoneE164 ||
+      (hasRealPhone(incomingPhone) ? toE164(incomingPhone) || '+0000000000' : order.payerPhoneE164 || '+0000000000'),
+    leaderEmail: group?.leaderEmail || incomingEmail || order.payerEmail || null,
+  };
+
+  const complete =
+    hasRealName(details.name) &&
+    hasRealPhone(details.phoneE164) &&
+    country !== 'Unknown' &&
+    (!order.isGroup || (!!details.groupName && hasRealPhone(details.leaderPhoneE164))) &&
+    (order.isGroup || !!details.gender);
+
+  await savePaidOrderDetails(order, details, !complete);
+}
+
+async function phoneCanAccessOrder(order: any, rawPhone: string): Promise<boolean> {
+  if (phonesMatch(rawPhone, order.payerPhoneE164)) return true;
+  const participants: any[] = await Participant.find({ orderId: order._id, deletedAt: null })
+    .select('phoneE164 guardianPhoneE164')
+    .lean();
+  if (
+    participants.some(
+      (participant) =>
+        phonesMatch(rawPhone, participant.phoneE164) || phonesMatch(rawPhone, participant.guardianPhoneE164)
+    )
+  ) {
+    return true;
+  }
+  if (order.isGroup) {
+    const group: any = await Group.findOne({ orderId: order._id }).select('leaderPhoneE164').lean();
+    if (phonesMatch(rawPhone, group?.leaderPhoneE164)) return true;
+  }
+  return false;
+}
+
+async function ensureParticipantForPaidOrder(order: any, data?: CheckoutData | null): Promise<void> {
   if (!order?._id) return;
+  if (data) {
+    await syncPaidOrderDetails(order, data);
+    return;
+  }
+
   const existing = await Participant.findOne({ orderId: order._id, deletedAt: null }).select('_id').lean();
   if (existing) return;
   const participantId = new mongoose.Types.ObjectId();
@@ -813,7 +1291,12 @@ async function ensureParticipantForPaidOrder(order: any): Promise<void> {
 async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChargeId?: string | null; rawPayload?: unknown; webhookEventId?: string | null }): Promise<any> {
   const existing: any = await Order.findOne({ reference: data.reference }).lean();
   if (existing?.status === PAID_STATUS) {
-    await ensureParticipantForPaidOrder(existing).catch((err) => console.error('[fulfill] ensure participant failed', { reference: data.reference, err: err?.message }));
+    await syncPaidOrderDetails(existing, data).catch((err) =>
+      console.error('[fulfill] sync participant details failed', {
+        reference: data.reference,
+        err: err?.message,
+      })
+    );
     return existing;
   }
 
@@ -1337,63 +1820,83 @@ router.post('/tickets/lookup', async (req: Request, res: Response) => {
       [...ordersById.values()].slice(0, 50).map((order) => loadTickets(order))
     );
 
-    const tickets: any[] = [];
-    for (const bundle of bundles) {
-      const safeBundle = {
-        order: bundle.order,
-        participants: bundle.participants,
-        group: bundle.group
-          ? {
-              id: bundle.group.id,
-              totalSeats: bundle.group.totalSeats,
-              claimedSeats: bundle.group.claimedSeats,
-              qrToken: bundle.group.qrToken,
-            }
-          : null,
-      };
-
-      if (bundle.group) {
-        tickets.push({
-          id: bundle.group.id,
-          kind: 'group',
-          name: bundle.order.groupName || `${bundle.order.reference} Group`,
-          reference: bundle.order.reference,
-          identifier: `${bundle.group.totalSeats} paid participants`,
-          note: 'One scan checks in the whole group',
-          qrToken: bundle.group.qrToken,
-          bundle: safeBundle,
-        });
-      }
-
-      for (const participant of bundle.participants) {
-        tickets.push({
-          id: participant.id,
-          kind: 'individual',
-          name: participant.name,
-          reference: bundle.order.reference,
-          identifier: participant.refCode,
-          note: bundle.order.isGroup ? 'Group seat' : 'Individual ticket',
-          qrToken: participant.qrToken,
-          bundle: safeBundle,
-        });
-      }
-    }
-
+    const tickets: any[] = bundles.flatMap(publicTicketEntries);
     tickets.sort((a, b) => {
       if (a.reference !== b.reference) return b.reference.localeCompare(a.reference);
       if (a.kind !== b.kind) return a.kind === 'group' ? -1 : 1;
       return String(a.name).localeCompare(String(b.name));
     });
 
+    const orders = bundles.map(publicOrderSummary);
+
     return res.json({
       status: 'ok',
       phone: exact,
       count: tickets.length,
+      needsAttention: orders.some((order) => order.needsDetails),
+      orders,
       tickets,
     });
   } catch (error) {
     console.error('[POST /tickets/lookup] error:', error);
     return res.status(502).json({ error: 'Could not look up tickets right now. Please retry.' });
+  }
+});
+
+router.post('/tickets/recover-details', async (req: Request, res: Response) => {
+  try {
+    const reference = typeof req.body?.reference === 'string' ? req.body.reference.trim() : '';
+    const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+    const lookupPhone =
+      typeof req.body?.lookupPhone === 'string' ? req.body.lookupPhone.trim() : rawPhone;
+    if (!reference) return res.status(400).json({ error: 'Ticket reference is required.' });
+    if (lookupPhone.replace(/\D/g, '').length < 10) {
+      return res.status(400).json({ error: 'Enter the phone number used to find this ticket.' });
+    }
+
+    const order: any = await Order.findOne({ reference }).lean();
+    if (!order || order.status !== PAID_STATUS) {
+      return res.status(404).json({ error: 'Paid ticket not found for this reference.' });
+    }
+    if (!(await phoneCanAccessOrder(order, lookupPhone))) {
+      return res.status(403).json({
+        error: 'That phone number does not match this ticket. Use the number the ticket was found with.',
+      });
+    }
+
+    const participants: any[] = await Participant.find({ orderId: order._id, deletedAt: null }).lean();
+    const group: any = order.isGroup ? await Group.findOne({ orderId: order._id }).lean() : null;
+    if (!orderDetailsState(order, participants, group).needsDetails) {
+      const bundle = await loadTickets(order);
+      const entries = publicTicketEntries(bundle);
+      return res.json({
+        status: 'ok',
+        updated: false,
+        count: entries.length,
+        orders: [publicOrderSummary(bundle)],
+        tickets: entries,
+      });
+    }
+
+    try {
+      await repairPaidOrderDetails(order, req.body || {});
+    } catch (err: any) {
+      return res.status(400).json({ error: err?.message || 'Could not save these ticket details.' });
+    }
+
+    const updatedOrder: any = await Order.findById(order._id).lean();
+    const bundle = await loadTickets(updatedOrder);
+    const entries = publicTicketEntries(bundle);
+    return res.json({
+      status: 'ok',
+      updated: true,
+      count: entries.length,
+      orders: [publicOrderSummary(bundle)],
+      tickets: entries,
+    });
+  } catch (error) {
+    console.error('[POST /tickets/recover-details] error:', error);
+    return res.status(502).json({ error: 'Could not save these ticket details right now. Please retry.' });
   }
 });
 
@@ -1434,7 +1937,19 @@ router.post('/checkout/verify', async (req: Request, res: Response) => {
         }
       }
 
-      try { await ensureParticipantForPaidOrder(order); } catch (e: any) { console.error('[verify] ensure participant failed', { reference, err: e?.message }); }
+      let syncData: CheckoutData | null =
+        tokenData && tokenData.reference === reference ? tokenData : null;
+      if (!syncData) {
+        try { syncData = await loadCheckoutData(reference); } catch { /* ignore */ }
+      }
+      if (!syncData) {
+        try { syncData = await recoverPaidCheckout(reference); } catch { /* ignore */ }
+      }
+      try {
+        await ensureParticipantForPaidOrder(order, syncData);
+      } catch (e: any) {
+        console.error('[verify] sync participant failed', { reference, err: e?.message });
+      }
 
       return res.json({
         status: 'paid',
@@ -1509,9 +2024,18 @@ router.post('/webhooks/flutterwave', async (req: Request, res: Response) => {
     if (flwStatus !== 'successful' || !txRef) return;
 
     const existing: any = await Order.findOne({ reference: txRef }).lean();
-    if (existing?.status === PAID_STATUS) return;
-
-    const checkout = await loadCheckoutData(txRef);
+    const checkout = await loadCheckoutData(txRef).catch(() => null);
+    if (existing?.status === PAID_STATUS) {
+      if (checkout) {
+        await syncPaidOrderDetails(existing, checkout).catch((err) =>
+          console.error('[webhook/flutterwave] sync existing details failed', {
+            txRef,
+            err: err?.message,
+          })
+        );
+      }
+      return;
+    }
     if (!checkout) {
       console.warn('[webhook/flutterwave] pending checkout not found', { txRef });
       return;
@@ -1551,9 +2075,18 @@ router.post('/webhooks/paystack', async (req: Request, res: Response) => {
     if (!reference || data.status !== 'success') return;
 
     const existing: any = await Order.findOne({ reference }).lean();
-    if (existing?.status === PAID_STATUS) return;
-
-    const checkout = await loadCheckoutData(reference);
+    const checkout = await loadCheckoutData(reference).catch(() => null);
+    if (existing?.status === PAID_STATUS) {
+      if (checkout) {
+        await syncPaidOrderDetails(existing, checkout).catch((err) =>
+          console.error('[webhook/paystack] sync existing details failed', {
+            reference,
+            err: err?.message,
+          })
+        );
+      }
+      return;
+    }
     if (!checkout) {
       console.warn('[webhook/paystack] pending checkout not found', { reference });
       return;
