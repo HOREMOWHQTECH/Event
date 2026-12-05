@@ -25,10 +25,11 @@ type PaymentRow = {
 export default async function AdminPaymentsPage() {
   let payments: PaymentRow[] = [];
   let errorMsg: string | null = null;
+  let token: string | undefined;
 
   try {
     const cookieStore = await cookies();
-    const token = cookieStore.get("staff_token")?.value;
+    token = cookieStore.get("staff_token")?.value;
 
     if (!token) {
       errorMsg = "Missing authentication token.";
@@ -60,7 +61,7 @@ export default async function AdminPaymentsPage() {
         </p>
       </div>
 
-      <RecoverPaymentForm token={token} />
+      <RecoverPaymentForm token={token ?? ""} />
 
       {errorMsg && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
