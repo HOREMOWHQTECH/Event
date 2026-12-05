@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, ShieldCheck, X } from "lucide-react";
@@ -18,7 +19,12 @@ type AdminMobileNavProps = {
 
 export function AdminMobileNav({ user, role }: AdminMobileNavProps) {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     setOpen(false);
@@ -53,13 +59,15 @@ export function AdminMobileNav({ user, role }: AdminMobileNavProps) {
         <Menu className="h-5 w-5" />
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-[100] md:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Admin navigation"
-        >
+      {mounted &&
+        open &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[200] md:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Admin navigation"
+          >
           <button
             type="button"
             aria-label="Close admin navigation"
@@ -112,8 +120,9 @@ export function AdminMobileNav({ user, role }: AdminMobileNavProps) {
               </div>
             </div>
           </aside>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

@@ -3,7 +3,7 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import mongoose from 'mongoose';
 
-import { Order } from '../schema/orders.ts';
+import { Order, Payment } from '../schema/orders.ts';
 import { Participant, Group, GroupSeat, TicketType } from '../schema/participants.ts';
 import { ScanEvent } from '../schema/scans.ts';
 import { ATTENDANCE_MODES, CURRENCIES, GENDERS } from '../constants/enums.ts';
@@ -674,10 +674,36 @@ router.post('/admin/payments/recover-details', authenticateStaff, requireRole('a
 router.get(
   '/admin/tickets/:reference',
   authenticateStaff,
-  requireRole('admin'),
+  requireRole('staff'),
   async (req: Request, res: Response) => {
     try {
-      const order: any = await Order.findOne({ reference: req.params.reference, status: 'paid' }).lean();
+      const rawReference = typeof req.params.reference === 'string' ? req.params.reference.trim() : '';
+      if (!rawReference) return res.status(400).json({ error: 'reference is required' });
+
+      const reference = rawReference.toUpperCase();
+      let order: any = await Order.findOne({ reference, status: 'paid' }).lean();
+
+      if (!order) {
+        const ticket = await Participant.findOne({ refCode: reference, deletedAt: null })
+          .select('orderId')
+          .lean();
+        if (ticket?.orderId) {
+          order = await Order.findOne({ _id: ticket.orderId, status: 'paid' }).lean();
+        }
+      }
+
+      if (!order) {
+        const payment: any = await Payment.findOne({
+          $or: [{ providerRef: rawReference }, { providerChargeId: rawReference }],
+          status: 'completed',
+        })
+          .select('orderId')
+          .lean();
+        if (payment?.orderId) {
+          order = await Order.findOne({ _id: payment.orderId, status: 'paid' }).lean();
+        }
+      }
+
       if (!order) return res.status(404).json({ error: 'Paid order not found' });
 
       const participants: any[] = await Participant.find({ orderId: order._id, deletedAt: null }).lean();

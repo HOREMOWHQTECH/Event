@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ShieldCheck, AlertCircle, Loader2, Eye, EyeOff } from "lucide-react";
 import { SITE_CONFIG } from "@/config/site";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || "").replace(/\/+$/, "");
 
+function saveSessionCookie(token: string) {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `staff_token=${token}; path=/; max-age=43200; SameSite=Lax${secure}`;
+}
+
 export default function StaffLoginPage() {
-  const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -42,12 +45,12 @@ export default function StaffLoginPage() {
       }
 
       
-      if (data.session?.token) {
-        document.cookie = `staff_token=${data.session.token}; path=/; max-age=43200; SameSite=Lax`;
+      if (!data.session?.token) {
+        throw new Error("Login succeeded but no session token was returned.");
       }
 
-      router.push("/admin");
-      router.refresh();
+      saveSessionCookie(data.session.token);
+      window.location.replace("/admin");
     } catch (err: any) {
       setError(err?.message || "Login failed.");
       setLoading(false);
@@ -72,12 +75,12 @@ export default function StaffLoginPage() {
         throw new Error(data.error || "Verification failed.");
       }
 
-      if (data.session?.token) {
-        document.cookie = `staff_token=${data.session.token}; path=/; max-age=43200; SameSite=Lax`;
+      if (!data.session?.token) {
+        throw new Error("Login succeeded but no session token was returned.");
       }
 
-      router.push("/admin");
-      router.refresh();
+      saveSessionCookie(data.session.token);
+      window.location.replace("/admin");
     } catch (err: any) {
       setError(err?.message || "Verification failed.");
       setLoading(false);

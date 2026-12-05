@@ -84,7 +84,7 @@ async function createStaffUser() {
 
     const existing = await StaffUser.findOne({ username });
     if (existing) {
-      if (forceReset) {
+      if (forceReset || isStaff) {
         existing.passwordHash = await hashPassword(password);
         existing.role = role;
         existing.fullName = fullName;
@@ -116,7 +116,7 @@ async function createStaffUser() {
     console.log(`Username: ${username}`);
     console.log(`Password: ${password}`);
     console.log(`Role:     ${user.role}`);
-    console.log("Access:   " + (user.role === 'admin' ? 'full admin console' : 'participants + live scanner only'));
+    console.log("Access:   " + (user.role === 'admin' ? 'full admin console' : 'participants, scanner, and ticket lookup'));
     console.log("--------------------------------------------------");
     console.log("You can now log in at /staff/login\n");
 

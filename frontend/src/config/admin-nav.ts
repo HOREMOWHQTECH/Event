@@ -6,6 +6,7 @@ import {
   Settings,
   AlertTriangle,
   ScanLine,
+  Search,
   type LucideIcon,
 } from "lucide-react";
 
@@ -22,6 +23,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: "Live Scanner", href: "/admin/scanner", icon: ScanLine },
   { label: "Payments", href: "/admin/payments", icon: Receipt, roles: ["admin"] },
   { label: "Participants", href: "/admin/participants", icon: Users },
+  { label: "Ticket Lookup", href: "/admin/tickets", icon: Search },
   { label: "Conflicts", href: "/admin/conflicts", icon: AlertTriangle, roles: ["admin"] },
   { label: "Reports & Export", href: "/admin/export", icon: Download, roles: ["admin"] },
   { label: "Settings", href: "/admin/settings", icon: Settings, roles: ["admin"] },
