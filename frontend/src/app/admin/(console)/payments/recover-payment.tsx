@@ -5,7 +5,7 @@ import { useState } from "react";
 type Ticket = { id: string; name: string; refCode: string; qrToken: string };
 type Result = { status?: string; reference?: string; tickets?: { participants?: Ticket[]; group?: any; order?: any } | null; error?: string };
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || "").replace(//+$/, "");
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || "").replace(/\/+$/, "");
 
 export function RecoverPaymentForm({ token }: { token: string }) {
   const [reference, setReference] = useState("");
