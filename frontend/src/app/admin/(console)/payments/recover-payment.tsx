@@ -5,7 +5,9 @@ import { useState } from "react";
 type Ticket = { id: string; name: string; refCode: string; qrToken: string };
 type Result = { status?: string; reference?: string; tickets?: { participants?: Ticket[]; group?: any; order?: any } | null; error?: string };
 
-export function RecoverPaymentForm() {
+const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || "").replace(//+$/, "");
+
+export function RecoverPaymentForm({ token }: { token: string }) {
   const [reference, setReference] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -17,9 +19,12 @@ export function RecoverPaymentForm() {
     setError(null);
     setResult(null);
     try {
-      const res = await fetch("/api/admin/payments/recover", {
+      const res = await fetch(`${API_BASE}/api/admin/payments/recover`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({ reference: reference.trim() }),
       });
       const data = await res.json().catch(() => ({}));

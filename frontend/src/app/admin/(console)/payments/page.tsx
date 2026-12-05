@@ -60,7 +60,7 @@ export default async function AdminPaymentsPage() {
         </p>
       </div>
 
-      <RecoverPaymentForm />
+      <RecoverPaymentForm token={token} />
 
       {errorMsg && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">

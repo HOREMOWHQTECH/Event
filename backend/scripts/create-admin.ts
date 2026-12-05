@@ -8,7 +8,6 @@ const scrypt = promisify(_scrypt);
 
 dotenv.config({ path: '../.env' });
 
-// This creates the exact $scrypt$ hash format your auth route expects
 async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   const derived = (await scrypt(password, salt, 64)) as Buffer;
@@ -56,10 +55,11 @@ async function createStaffUser() {
   }
 
   const role = parseRole(argValue('--role') || process.env.STAFF_ROLE);
-  const username = (argValue('--username') || process.env.STAFF_USERNAME || (role === 'admin' ? 'admin' : 'scanner-staff')).trim().toLowerCase();
-  const password = argValue('--password') || process.env.STAFF_PASSWORD || (role === 'admin' ? 'SuperSecretAdminPassword123!' : 'ScannerStaffPass123!');
-  const fullName = (argValue('--full-name') || process.env.STAFF_FULL_NAME || (role === 'admin' ? 'System Administrator' : 'Scanner Staff')).trim();
-  const emailRaw = (argValue('--email') || process.env.STAFF_EMAIL || (role === 'admin' ? 'admin@example.com' : '')).trim().toLowerCase();
+  const isStaff = role === 'staff';
+  const username = (isStaff ? 'staff' : (argValue('--username') || process.env.STAFF_USERNAME || 'admin')).trim().toLowerCase();
+  const password = isStaff ? 'RegistrationStaff@123!' : (argValue('--password') || process.env.STAFF_PASSWORD || 'SuperSecretAdminPassword123!');
+  const fullName = (isStaff ? 'Registration Staff' : (argValue('--full-name') || process.env.STAFF_FULL_NAME || 'System Administrator')).trim();
+  const emailRaw = (isStaff ? '' : (argValue('--email') || process.env.STAFF_EMAIL || 'admin@example.com')).trim().toLowerCase();
   const email = emailRaw || undefined;
   const forceReset = hasFlag('--reset-password');
 

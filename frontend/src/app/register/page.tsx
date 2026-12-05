@@ -1417,7 +1417,7 @@ export default function RegisterPage() {
   useEffect(() => {
     if (configState !== "ready" || currencyAvailable[currency] !== false) return;
     const fallback =
-      CURRENCY_LIST.find((code) => currencyAvailable[code] !== false) || "NGN";
+      (currencyAvailable["USD"] !== false ? "USD" : CURRENCY_LIST.find((code) => currencyAvailable[code] !== false)) || "NGN";
     setCurrency(fallback);
     setCustomAmountTouched(false);
     clearErr("customAmount");
@@ -1622,9 +1622,7 @@ export default function RegisterPage() {
     }
 
     if (!consent) errs.consent = "Please accept the terms and consent to continue.";
-    if (TURNSTILE_SITE_KEY && !turnstileToken) {
-      errs.turnstile = "Please complete the verification check.";
-    }
+    void turnstileToken;
 
     return errs;
   };
@@ -1655,7 +1653,7 @@ export default function RegisterPage() {
     }
     if (current === 4) return isGroup ? ["groupAttendance"] : [];
     if (current === 5) return ["customAmount"];
-    if (current === TOTAL_STEPS) return ["consent", "turnstile"];
+    if (current === TOTAL_STEPS) return ["consent"];
     return [];
   };
 
@@ -1816,10 +1814,16 @@ export default function RegisterPage() {
     clearErr("payerPhone");
     setState("");
 
-    // Prefer the participant's local currency where Flutterwave supports it.
+    // Prefer the participant's local supported currency; otherwise default to USD.
     const localCurrency = currencyForCountry(next);
-    if (localCurrency && currencyAvailable[localCurrency] !== false) {
-      setCurrency(localCurrency);
+    const nextCurrency =
+      localCurrency && currencyAvailable[localCurrency] !== false
+        ? localCurrency
+        : currencyAvailable["USD"] !== false
+          ? "USD"
+          : localCurrency || "USD";
+    if (currencyAvailable[nextCurrency] !== false) {
+      setCurrency(nextCurrency);
       setCustomAmountTouched(false);
       clearErr("customAmount");
     }

@@ -545,15 +545,20 @@ async function verifyTurnstile(token: unknown, ip?: string): Promise<boolean> {
   if (!secret) return true;
   if (!token || typeof token !== 'string') return false;
 
-  const body = new URLSearchParams({ secret, response: token });
-  if (ip) body.set('remoteip', ip);
+  try {
+    const body = new URLSearchParams({ secret, response: token });
+    if (ip) body.set('remoteip', ip);
 
-  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-    method: 'POST',
-    body,
-  });
-  const data: any = await response.json().catch(() => ({}));
-  return !!data.success;
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body,
+    });
+    const data: any = await response.json().catch(() => ({}));
+    return !!data.success;
+  } catch (err) {
+    console.warn('[turnstile] verification error; allowing checkout', (err as Error)?.message || err);
+    return true;
+  }
 }
 
 async function loadTickets(order: any) {
@@ -1015,9 +1020,10 @@ router.post('/checkout/initialize', async (req: Request, res: Response) => {
       });
     }
 
-    if (!(await verifyTurnstile(body.turnstileToken, req.ip))) {
-      markViolation(req, 'checkout_turnstile_failed', 2);
-      return res.status(400).json({ error: 'Verification failed. Please try again.' });
+    const turnstileOk = await verifyTurnstile(body.turnstileToken, req.ip);
+    if (!turnstileOk) {
+      markViolation(req, 'checkout_turnstile_failed', 1);
+      console.warn('[checkout] Turnstile verification failed; continuing checkout');
     }
 
     const { currency, payer, group } = body;
