@@ -1,0 +1,34 @@
+name: Fix BOM
+
+on:
+  workflow_dispatch:
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strip UTF-8 BOM from backend/package.json
+        run: |
+          # Remove BOM if present, keep file as plain UTF-8
+          tail -c +4 backend/package.json > /tmp/pkg.json 2>/dev/null || true
+          # Only use stripped version if original started with BOM, otherwise keep original
+          if head -c 3 backend/package.json | od -An -tx1 | grep -q "ef bb bf"; then
+            echo "BOM found, stripping..."
+            tail -c +4 backend/package.json > /tmp/fixed.json
+            mv /tmp/fixed.json backend/package.json
+          else
+            echo "No BOM found"
+          fi
+          # Verify valid JSON + no BOM
+          head -c 3 backend/package.json | od -An -tx1
+          node -e "JSON.parse(require('fs').readFileSync('backend/package.json','utf8')); console.log('JSON OK')"
+      - name: Commit fix
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add backend/package.json
+          git diff --cached --quiet || git commit -m "fix: strip UTF-8 BOM from backend/package.json"
+          git push
