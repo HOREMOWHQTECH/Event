@@ -1,16 +1,35 @@
 import crypto from 'crypto';
 import express from 'express';
 import type { Request, Response } from 'express';
+import mongoose from 'mongoose';
 
 import { Order } from '../schema/orders.ts';
-import { Participant, Group } from '../schema/participants.ts';
+import { Participant, Group, GroupSeat, TicketType } from '../schema/participants.ts';
 import { ScanEvent } from '../schema/scans.ts';
-import { CURRENCIES } from '../constants/enums.ts';
+import { ATTENDANCE_MODES, CURRENCIES, GENDERS } from '../constants/enums.ts';
 import { authenticateStaff, requireRole } from './auth.ts';
 import { listPaidPayments, recordGateScan } from '../lib/gate-scan.ts';
+import { toE164 } from '../lib/phone.ts';
 
 
 const router = express.Router();
+
+const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateRefCode(): string {
+  const bytes = crypto.randomBytes(6);
+  let out = '';
+  for (let i = 0; i < 6; i++) out += REF_ALPHABET[bytes[i] % REF_ALPHABET.length];
+  return `HGC-${out}`;
+}
+
+function generateToken(bytes = 24): string {
+  return crypto.randomBytes(bytes).toString('base64url');
+}
+
+function hashQrToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
 
 function accessTokenFor(orderId: unknown): string {
   const secret = process.env.QR_TOKEN_SECRET;
@@ -26,6 +45,91 @@ function qrTokenFor(participantId: unknown): string {
 
 function tokenDigest(value: string, secret: string): string {
   return crypto.createHmac('sha256', secret).update(value).digest('base64url').slice(0, 32);
+}
+
+async function ticketsForOrder(order: any) {
+  const participants: any[] = await Participant.find({ orderId: order._id, deletedAt: null }).lean();
+  const group: any = order.isGroup ? await Group.findOne({ orderId: order._id }).lean() : null;
+
+  return {
+    order: {
+      reference: order.reference,
+      currency: order.currency,
+      totalMinor: order.totalMinor,
+      isGroup: !!order.isGroup,
+      groupName: order.groupName || null,
+    },
+    participants: participants.map((participant) => ({
+      id: String(participant._id),
+      refCode: participant.refCode,
+      name: participant.name,
+      status: participant.status,
+      qrToken: qrTokenFor(participant._id),
+    })),
+    group: group
+      ? {
+          id: String(group._id),
+          totalSeats: group.totalSeats,
+          claimedSeats: group.claimedSeats,
+          managementToken: group.managementToken,
+          qrToken: `HGCGROUP.${String(order._id)}.${accessTokenFor(order._id)}`,
+        }
+      : null,
+  };
+}
+
+function isPlaceholderParticipant(participant: any): boolean {
+  return participant?.name === 'Anonymous (recovered)' || participant?.phoneE164 === '+0000000000';
+}
+
+async function recoveryState(order: any) {
+  const participants: any[] = await Participant.find({ orderId: order._id, deletedAt: null }).lean();
+  const group: any = order.isGroup ? await Group.findOne({ orderId: order._id }).lean() : null;
+  const needsDetails =
+    participants.length === 0 ||
+    participants.some(isPlaceholderParticipant) ||
+    (!!order.isGroup && !group) ||
+    (!!order.isGroup && participants.some((participant) => !participant.groupId));
+
+  return {
+    needsDetails,
+    prefill: {
+      registrationType: order.isGroup ? 'group' : 'individual',
+      name: order.payerName === 'Anonymous (recovered)' ? '' : order.payerName || '',
+      phone: order.payerPhoneE164 === '+0000000000' ? '' : order.payerPhoneE164 || '',
+      email: order.payerEmail || '',
+      country: order.country || '',
+      state: order.state || '',
+      chapterZone: participants[0]?.chapterZone || '',
+      attendanceMode: order.attendanceMode || 'not_sure',
+      gender: order.gender || '',
+      firstTime: !!order.firstTime,
+      isMinor: !!order.isMinor,
+      guardianName: participants[0]?.guardianName || '',
+      guardianPhone: participants[0]?.guardianPhoneE164 || '',
+      groupName: order.groupName || group?.chapterZoneName || '',
+      totalSeats: group?.totalSeats || order.seats || (order.isGroup ? 2 : 1),
+      leaderName: group?.leaderName || order.payerName || '',
+      leaderPhone: group?.leaderPhoneE164 || (order.payerPhoneE164 === '+0000000000' ? '' : order.payerPhoneE164 || ''),
+      leaderEmail: group?.leaderEmail || order.payerEmail || '',
+    },
+  };
+}
+
+async function resolveTicketTypeId(raw: unknown) {
+  if (raw && mongoose.isValidObjectId(String(raw))) return new mongoose.Types.ObjectId(String(raw));
+  const active: any = await TicketType.findOne({ isActive: true }).sort({ createdAt: 1 }).select('_id').lean();
+  if (active?._id) return active._id;
+  const anyType: any = await TicketType.findOne({}).sort({ createdAt: 1 }).select('_id').lean();
+  return anyType?._id || null;
+}
+
+function cleanString(value: unknown, maxLength: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+function oneOf<T extends readonly string[]>(values: T, value: unknown, fallback: T[number]): T[number] {
+  return values.includes(String(value) as T[number]) ? (String(value) as T[number]) : fallback;
 }
 
 router.get(
@@ -345,10 +449,225 @@ router.post('/admin/payments/recover', authenticateStaff, requireRole('admin'), 
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) return res.status(r.status).json(data);
+
+    if (data.status === 'paid') {
+      const order: any = await Order.findOne({ reference }).lean();
+      if (order) {
+        const [tickets, stateInfo] = await Promise.all([ticketsForOrder(order), recoveryState(order)]);
+        return res.json({ ...data, tickets, ...stateInfo });
+      }
+    }
+
     return res.json(data);
   } catch (err: any) {
     console.error('[POST /admin/payments/recover] error:', err);
     return res.status(502).json({ error: err?.message || 'Could not recover payment' });
+  }
+});
+
+router.post('/admin/payments/recover-details', authenticateStaff, requireRole('admin'), async (req: Request, res: Response) => {
+  try {
+    const reference = cleanString(req.body?.reference, 32);
+    if (!reference) return res.status(400).json({ error: 'reference is required' });
+
+    const order: any = await Order.findOne({ reference, status: 'paid' }).lean();
+    if (!order) return res.status(404).json({ error: 'Paid order not found' });
+
+    const details = req.body?.details || {};
+    const isGroup = details.registrationType === 'group';
+    const name = cleanString(details.name, 255) || order.payerName || '';
+    if (!name || name === 'Anonymous (recovered)') {
+      return res.status(400).json({ error: 'Full name is required' });
+    }
+
+    const phoneInput = cleanString(details.phone, 32) || (order.payerPhoneE164 === '+0000000000' ? '' : order.payerPhoneE164 || '');
+    const phone = toE164(phoneInput);
+    if (!phone) {
+      return res.status(400).json({ error: 'Phone number is invalid. Use a format like +234 801 234 5678 or 08012345678.' });
+    }
+
+    const email = cleanString(details.email, 255).toLowerCase() || null;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Email address is invalid' });
+    }
+
+    const country = cleanString(details.country, 64) || order.country || 'Nigeria';
+    const state = cleanString(details.state, 128) || null;
+    const attendanceMode = oneOf(ATTENDANCE_MODES, details.attendanceMode, 'not_sure');
+    const gender = GENDERS.includes(details.gender) ? details.gender : null;
+    const firstTime = !!details.firstTime;
+    const isMinor = !isGroup && !!details.isMinor;
+
+    let guardianName: string | null = null;
+    let guardianPhoneE164: string | null = null;
+    if (isMinor) {
+      guardianName = cleanString(details.guardianName, 255) || null;
+      guardianPhoneE164 = toE164(details.guardianPhone);
+      if (!guardianName || !guardianPhoneE164) {
+        return res.status(400).json({ error: 'Guardian name and valid guardian phone are required for a minor' });
+      }
+    }
+
+    let groupName: string | null = null;
+    let totalSeats = 1;
+    if (isGroup) {
+      groupName = cleanString(details.groupName, 255) || null;
+      totalSeats = Number(details.totalSeats);
+      if (!groupName) return res.status(400).json({ error: 'Group/chapter/zone name is required' });
+      if (!Number.isInteger(totalSeats) || totalSeats < 2 || totalSeats > 500) {
+        return res.status(400).json({ error: 'Group seats must be a whole number between 2 and 500' });
+      }
+    }
+
+    const ticketTypeId = await resolveTicketTypeId(order.ticketTypeId);
+    if (!ticketTypeId) return res.status(500).json({ error: 'No ticket type configured' });
+
+    const chapterZone = isGroup ? groupName : cleanString(details.chapterZone, 255) || null;
+    const seats = isGroup ? totalSeats : 1;
+    const attendanceCounts = {
+      physically: attendanceMode === 'physically' ? seats : 0,
+      online: attendanceMode === 'online' ? seats : 0,
+      not_sure: attendanceMode === 'not_sure' ? seats : 0,
+    };
+
+    await Order.updateOne(
+      { _id: order._id },
+      {
+        $set: {
+          payerName: name,
+          payerPhoneE164: phone,
+          payerEmail: email,
+          country,
+          state,
+          isGroup,
+          groupName,
+          attendanceMode,
+          attendanceCounts,
+          gender: isGroup ? null : gender,
+          firstTime: isGroup ? false : firstTime,
+          isMinor,
+          seats,
+          ticketTypeId,
+        },
+      }
+    );
+
+    let group: any = null;
+    if (isGroup) {
+      const leaderName = cleanString(details.leaderName, 255) || name;
+      const leaderPhoneE164 = toE164(details.leaderPhone) || phone;
+      const leaderEmail = cleanString(details.leaderEmail, 255).toLowerCase() || email;
+      group = await Group.findOne({ orderId: order._id });
+      if (group) {
+        group.chapterZoneName = groupName;
+        group.leaderName = leaderName;
+        group.leaderPhoneE164 = leaderPhoneE164;
+        group.leaderEmail = leaderEmail;
+        group.country = country;
+        group.state = state;
+        group.totalSeats = totalSeats;
+        group.claimedSeats = Math.max(Number(group.claimedSeats) || 0, 1);
+        await group.save();
+      } else {
+        group = await Group.create({
+          orderId: order._id,
+          chapterZoneName: groupName,
+          leaderName,
+          leaderPhoneE164,
+          leaderEmail,
+          country,
+          state,
+          totalSeats,
+          attendanceCounts,
+          genderCounts: { male: 0, female: 0 },
+          firstTimeCounts: { yes: 0, no: 0 },
+          inviteeCount: 0,
+          hasChildren: false,
+          childCount: 0,
+          claimedSeats: totalSeats,
+          managementToken: generateToken(32),
+        });
+      }
+    }
+
+    const existing: any = await Participant.findOne({ orderId: order._id, deletedAt: null });
+    let participantId: mongoose.Types.ObjectId;
+    const participantFields = {
+      groupId: group ? group._id : null,
+      ticketTypeId,
+      name,
+      phoneE164: phone,
+      email,
+      country,
+      state,
+      chapterZone,
+      attendanceMode,
+      gender: isGroup ? null : gender,
+      firstTime: isGroup ? false : firstTime,
+      isChild: isMinor,
+      isMinor,
+      guardianName,
+      guardianPhoneE164,
+    };
+
+    if (existing) {
+      participantId = existing._id;
+      await Participant.updateOne(
+        { _id: existing._id },
+        {
+          $set: {
+            ...participantFields,
+            status: existing.status === 'checked_in' ? 'checked_in' : 'confirmed',
+          },
+        }
+      );
+    } else {
+      participantId = new mongoose.Types.ObjectId();
+      const rawQr = qrTokenFor(participantId);
+      await Participant.create({
+        _id: participantId,
+        orderId: order._id,
+        refCode: generateRefCode(),
+        ...participantFields,
+        status: 'confirmed',
+        qrTokenHash: hashQrToken(rawQr),
+      });
+    }
+
+    if (group) {
+      const seatCount = await GroupSeat.countDocuments({ groupId: group._id });
+      if (seatCount < totalSeats) {
+        const seatsToCreate = [];
+        for (let index = seatCount; index < totalSeats; index++) {
+          seatsToCreate.push({
+            groupId: group._id,
+            inviteCode: generateToken(12),
+            participantId: null,
+            isClaimed: false,
+            claimedAt: null,
+          });
+        }
+        if (seatsToCreate.length) await GroupSeat.insertMany(seatsToCreate, { ordered: true });
+      }
+
+      const claimed = await GroupSeat.findOne({ groupId: group._id, isClaimed: true }).select('_id').lean();
+      if (!claimed) {
+        const firstSeat: any = await GroupSeat.findOne({ groupId: group._id }).sort({ createdAt: 1 }).lean();
+        if (firstSeat) {
+          await GroupSeat.updateOne(
+            { _id: firstSeat._id },
+            { $set: { participantId, isClaimed: true, claimedAt: new Date() } }
+          );
+        }
+      }
+    }
+
+    const updatedOrder: any = await Order.findById(order._id).lean();
+    const [tickets, stateInfo] = await Promise.all([ticketsForOrder(updatedOrder), recoveryState(updatedOrder)]);
+    return res.json({ status: 'paid', reference, tickets, ...stateInfo });
+  } catch (err: any) {
+    console.error('[POST /admin/payments/recover-details] error:', err);
+    return res.status(500).json({ error: err?.message || 'Could not save recovery details' });
   }
 });
 

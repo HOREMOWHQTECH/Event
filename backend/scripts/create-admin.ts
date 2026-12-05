@@ -7,6 +7,7 @@ const scrypt = promisify(_scrypt);
 
 
 dotenv.config({ path: '../.env' });
+dotenv.config();
 
 async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

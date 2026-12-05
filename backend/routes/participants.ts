@@ -562,7 +562,11 @@ async function verifyTurnstile(token: unknown, ip?: string): Promise<boolean> {
 }
 
 async function loadTickets(order: any) {
-  const participants: any[] = await Participant.find({ orderId: order._id, deletedAt: null }).lean();
+  let participants: any[] = await Participant.find({ orderId: order._id, deletedAt: null }).lean();
+  if (participants.length === 0 && order?.status === PAID_STATUS) {
+    await ensureParticipantForPaidOrder(order);
+    participants = await Participant.find({ orderId: order._id, deletedAt: null }).lean();
+  }
   const group: any = order.isGroup
     ? await Group.findOne({ orderId: order._id }).lean()
     : null;
@@ -762,23 +766,33 @@ async function verifyFlutterwave(data: CheckoutData): Promise<'paid' | 'pending'
 }
 
 
+async function resolveTicketTypeId(raw: unknown): Promise<mongoose.Types.ObjectId | null> {
+  if (raw && mongoose.isValidObjectId(String(raw))) return new mongoose.Types.ObjectId(String(raw));
+  const active: any = await TicketType.findOne({ isActive: true }).sort({ createdAt: 1 }).select('_id').lean();
+  if (active?._id) return active._id;
+  const anyType: any = await TicketType.findOne({}).sort({ createdAt: 1 }).select('_id').lean();
+  return anyType?._id || null;
+}
+
 async function ensureParticipantForPaidOrder(order: any): Promise<void> {
   if (!order?._id) return;
   const existing = await Participant.findOne({ orderId: order._id, deletedAt: null }).select('_id').lean();
   if (existing) return;
   const participantId = new mongoose.Types.ObjectId();
   const rawQr = qrTokenFor(participantId);
+  const ticketTypeId = await resolveTicketTypeId(order.ticketTypeId);
+  if (!ticketTypeId) throw new Error('No ticket type configured');
   try {
     await Participant.create({
       _id: participantId,
       orderId: order._id,
       groupId: null,
-      ticketTypeId: order.ticketTypeId || null,
+      ticketTypeId,
       refCode: generateRefCode(),
       name: order.payerName || 'Anonymous (recovered)',
       phoneE164: order.payerPhoneE164 || '+0000000000',
       email: order.payerEmail || null,
-      country: order.country || null,
+      country: order.country || 'Unknown',
       state: order.state || null,
       chapterZone: null,
       attendanceMode: order.attendanceMode || 'not_sure',
@@ -803,6 +817,9 @@ async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChar
     return existing;
   }
 
+  const ticketTypeId = await resolveTicketTypeId(data.ticketTypeId);
+  if (!ticketTypeId) throw new Error('No ticket type configured');
+
   const session = await mongoose.startSession();
   let order: any = null;
 
@@ -817,29 +834,27 @@ async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChar
           currency: data.currency,
           totalMinor: data.totalMinor,
           feeMinor: 0,
-          payerName: data.payer.name,
-          payerPhoneE164: data.payer.phoneE164,
-          payerEmail: data.payer.email,
-          country: data.country,
-          state: data.state,
-          isGroup: data.isGroup,
+          payerName: data.payer.name || 'Anonymous (recovered)',
+          payerPhoneE164: data.payer.phoneE164 || '+0000000000',
+          payerEmail: data.payer.email || null,
+          country: data.country || 'Unknown',
+          state: data.state || null,
+          isGroup: !!data.isGroup,
           groupName: data.group?.name || null,
-          attendanceMode: data.attendanceMode,
-          attendanceCounts: data.attendanceCounts || { physically: 0, online: 0, not_sure: 0 },
-          gender: data.gender,
-          firstTime: data.firstTime,
-          isMinor: data.isMinor,
+          attendanceMode: data.attendanceMode || 'not_sure',
+          attendanceCounts: data.attendanceCounts || { physically: 0, online: 0, not_sure: data.seats || 1 },
+          gender: data.gender || null,
+          firstTime: !!data.firstTime,
+          isMinor: !!data.isMinor,
           genderCounts: data.group?.genderCounts || { male: 0, female: 0 },
           firstTimeCounts: data.group?.firstTimeCounts || { yes: 0, no: 0 },
           inviteeCount: data.group?.inviteeCount || 0,
-          hasChildren: data.group?.hasChildren || false,
+          hasChildren: !!data.group?.hasChildren,
           childCount: data.group?.childCount || 0,
-          seats: data.seats,
-          ticketTypeId: data.ticketTypeId,
+          seats: data.seats || 1,
+          ticketTypeId,
           paidAt: new Date(),
           expiresAt: new Date(data.expiresAt),
-        recoveredFromProvider: !!(data as any)._recovered,
-        needsReview: !!(data as any)._needsReview,
         }],
         { session }
       );
@@ -863,7 +878,7 @@ async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChar
       );
 
       if ((data as any)._recovered) {
-        await Order.updateOne({ _id: order._id }, { $set: { recoveredFromProvider: true, needsReview: !!(data as any)._needsReview } }, { session });
+        await Order.updateOne({ _id: order._id }, { $set: { recoveredFromProvider: true, needsReview: !!(data as any)._needsReview } }, { session }).catch(() => {});
       }
 
       let createdGroup: any = null;
@@ -872,18 +887,18 @@ async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChar
           [{
             orderId: order._id,
             chapterZoneName: data.group.name,
-            leaderName: data.payer.name,
-            leaderPhoneE164: data.payer.phoneE164,
-            leaderEmail: data.payer.email,
-            country: data.country,
-            state: data.state,
+            leaderName: data.payer.name || 'Anonymous (recovered)',
+            leaderPhoneE164: data.payer.phoneE164 || '+0000000000',
+            leaderEmail: data.payer.email || null,
+            country: data.country || 'Unknown',
+            state: data.state || null,
             totalSeats: data.group.totalSeats,
-            attendanceCounts: data.attendanceCounts,
-            genderCounts: data.group.genderCounts,
-            firstTimeCounts: data.group.firstTimeCounts,
-            inviteeCount: data.group.inviteeCount,
-            hasChildren: data.group.hasChildren,
-            childCount: data.group.childCount,
+            attendanceCounts: data.attendanceCounts || { physically: 0, online: 0, not_sure: data.group.totalSeats },
+            genderCounts: data.group.genderCounts || { male: 0, female: 0 },
+            firstTimeCounts: data.group.firstTimeCounts || { yes: 0, no: 0 },
+            inviteeCount: data.group.inviteeCount || 0,
+            hasChildren: !!data.group.hasChildren,
+            childCount: data.group.childCount || 0,
             claimedSeats: data.group.totalSeats,
             managementToken: generateToken(32),
           }],
@@ -898,21 +913,21 @@ async function fulfillPaidOrder(data: CheckoutData, paymentMeta?: { providerChar
           _id: participantId,
           orderId: order._id,
           groupId: createdGroup ? createdGroup._id : null,
-          ticketTypeId: data.ticketTypeId,
+          ticketTypeId,
           refCode: generateRefCode(),
-          name: data.payer.name,
-          phoneE164: data.payer.phoneE164,
-          email: data.payer.email,
-          country: data.country,
-          state: data.state,
-          chapterZone: data.chapterZone,
-          attendanceMode: data.attendanceMode,
-          gender: data.gender,
-          firstTime: data.firstTime,
-          isChild: data.isMinor,
-          isMinor: data.isMinor,
-          guardianName: data.guardianName,
-          guardianPhoneE164: data.guardianPhoneE164,
+          name: data.payer.name || 'Anonymous (recovered)',
+          phoneE164: data.payer.phoneE164 || '+0000000000',
+          email: data.payer.email || null,
+          country: data.country || 'Unknown',
+          state: data.state || null,
+          chapterZone: data.chapterZone || null,
+          attendanceMode: data.attendanceMode || 'not_sure',
+          gender: data.gender || null,
+          firstTime: !!data.firstTime,
+          isChild: !!data.isMinor,
+          isMinor: !!data.isMinor,
+          guardianName: data.guardianName || null,
+          guardianPhoneE164: data.guardianPhoneE164 || null,
           status: 'confirmed',
           qrTokenHash: hashQrToken(rawQr),
         }],
