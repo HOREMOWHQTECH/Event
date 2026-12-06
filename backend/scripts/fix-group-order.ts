@@ -11,17 +11,16 @@ const REFERENCE = 'HGC-MFXWM2YM3HMH';
 
 const BUYER = {
   name: 'Evangelist Godwin',
-  phone: null as string | null, // keep existing phone
-  email: null as string | null, // keep existing email
+  phone: null as string | null,
+  email: null as string | null,
   country: 'Nigeria',
   state: 'Lagos State',
   chapterZone: 'Lagos State',
 };
 
-// Order matters: [0] = oldest Participant, [1] = 2nd Participant
 const ATTENDEES = [
   {
-    name: 'Evangelist Godwin', // Leader
+    name: 'Evangelist Godwin',
     phone: null as string | null,
     email: null as string | null,
     gender: 'male' as const,
@@ -33,7 +32,7 @@ const ATTENDEES = [
     chapterZone: 'Lagos State',
   },
   {
-    name: null as string | null, // Female - keep existing name
+    name: null as string | null,
     phone: null as string | null,
     email: null as string | null,
     gender: 'female' as const,
@@ -63,53 +62,66 @@ async function main() {
 
   const order: any = await Order.findOne({ reference: REFERENCE });
   if (!order) throw new Error(`No Order for ${REFERENCE}`);
-  console.log(`Order ${order._id} isGroup=${order.isGroup} seats=${order.seats}`);
+  console.log(`BEFORE: isGroup=${order.isGroup} seats=${order.seats} gender=${order.gender} genderCounts=${JSON.stringify(order.genderCounts)} attendanceCounts=${JSON.stringify(order.attendanceCounts)}`);
 
   const participants: any[] = await Participant.find({ orderId: order._id, deletedAt: null }).sort({ createdAt: 1 });
   console.log(`Found ${participants.length} Participants`);
-
   if (participants.length !== 2) {
-    console.warn(`⚠️ Expected 2 Participants, found ${participants.length}. Aborting - check Admin.`);
+    console.warn(`⚠️ Expected 2 Participants, found ${participants.length}. Aborting.`);
     await mongoose.disconnect();
     return;
   }
 
-  // 1. ORDER - this is what Admin KPIs read
-  order.payerName = BUYER.name;
-  if (BUYER.phone) order.payerPhoneE164 = phone(BUYER.phone) || order.payerPhoneE164;
-  if (BUYER.email) order.payerEmail = email(BUYER.email);
-  order.country = BUYER.country;
-  order.state = BUYER.state;
-  order.isGroup = true;
-  order.seats = 2;
-  order.inviteeCount = 2;
-  order.attendanceCounts = { physically: 2, online: 0, not_sure: 0 };
-  order.genderCounts = { male: 1, female: 1 };
-  order.firstTimeCounts = { yes: 0, no: 2 };
-  order.hasChildren = false;
-  order.childCount = 0;
-  await order.save();
-  console.log(`Order updated: payer=${order.payerName} gender=${JSON.stringify(order.genderCounts)} attendance=${JSON.stringify(order.attendanceCounts)}`);
+  // 1. ORDER - force isGroup=true so dashboard uses genderCounts
+  // Using updateOne so it cannot be skipped by schema / save hooks
+  await Order.updateOne(
+    { _id: order._id },
+    {
+      $set: {
+        payerName: BUYER.name,
+        country: BUYER.country,
+        state: BUYER.state,
+        isGroup: true,
+        seats: 2,
+        inviteeCount: 2,
+        gender: null,
+        attendanceMode: null,
+        firstTime: false,
+        isMinor: false,
+        attendanceCounts: { physically: 2, online: 0, not_sure: 0 },
+        genderCounts: { male: 1, female: 1 },
+        firstTimeCounts: { yes: 0, no: 2 },
+        hasChildren: false,
+        childCount: 0,
+      },
+    }
+  );
+  if (BUYER.phone) await Order.updateOne({ _id: order._id }, { $set: { payerPhoneE164: phone(BUYER.phone) } });
+  if (BUYER.email) await Order.updateOne({ _id: order._id }, { $set: { payerEmail: email(BUYER.email) } });
 
   // 2. GROUP
   const group: any = await Group.findOne({ orderId: order._id });
   if (group) {
-    group.leaderName = BUYER.name;
-    if (BUYER.phone) group.leaderPhoneE164 = phone(BUYER.phone) || group.leaderPhoneE164;
-    if (BUYER.email) group.leaderEmail = email(BUYER.email);
-    group.chapterZoneName = BUYER.chapterZone;
-    group.country = BUYER.country;
-    group.state = BUYER.state;
-    group.totalSeats = 2;
-    group.claimedSeats = 2;
-    group.attendanceCounts = { physically: 2, online: 0, not_sure: 0 };
-    group.genderCounts = { male: 1, female: 1 };
-    group.firstTimeCounts = { yes: 0, no: 2 };
-    group.inviteeCount = 2;
-    group.hasChildren = false;
-    group.childCount = 0;
-    await group.save();
-    console.log(`Group updated: leader=${group.leaderName} totalSeats=${group.totalSeats}`);
+    await Group.updateOne(
+      { _id: group._id },
+      {
+        $set: {
+          leaderName: BUYER.name,
+          chapterZoneName: BUYER.chapterZone,
+          country: BUYER.country,
+          state: BUYER.state,
+          totalSeats: 2,
+          claimedSeats: 2,
+          attendanceCounts: { physically: 2, online: 0, not_sure: 0 },
+          genderCounts: { male: 1, female: 1 },
+          firstTimeCounts: { yes: 0, no: 2 },
+          inviteeCount: 2,
+          hasChildren: false,
+          childCount: 0,
+        },
+      }
+    );
+    console.log(`Group updated: leader=${BUYER.name}`);
   } else {
     console.warn('No Group doc found - Order + Participants fixed, Group skipped');
   }
@@ -118,24 +130,28 @@ async function main() {
   for (let i = 0; i < 2; i++) {
     const p = participants[i];
     const a = ATTENDEES[i];
-    if (a.name) p.name = a.name;
-    if (a.phone) p.phoneE164 = phone(a.phone) || p.phoneE164;
-    if (a.email) p.email = email(a.email);
-    p.country = a.country;
-    p.state = a.state;
-    p.chapterZone = a.chapterZone;
-    p.attendanceMode = a.attendanceMode;
-    p.gender = a.gender;
-    p.firstTime = !!a.firstTime;
-    p.isMinor = !!a.isMinor;
-    p.isChild = !!a.isMinor;
-    p.status = 'confirmed';
-    if (group) p.groupId = group._id;
-    await p.save();
-    console.log(`  Participant ${i + 1}: ${p.refCode} -> ${p.name} gender=${p.gender} state=${p.state} mode=${p.attendanceMode}`);
+    const update: any = {
+      country: a.country,
+      state: a.state,
+      chapterZone: a.chapterZone,
+      attendanceMode: a.attendanceMode,
+      gender: a.gender,
+      firstTime: !!a.firstTime,
+      isMinor: !!a.isMinor,
+      isChild: !!a.isMinor,
+      status: 'confirmed',
+    };
+    if (a.name) update.name = a.name;
+    if (a.phone) update.phoneE164 = phone(a.phone);
+    if (a.email) update.email = email(a.email);
+    if (group) update.groupId = group._id;
+    await Participant.updateOne({ _id: p._id }, { $set: update });
+    console.log(`  Participant ${i + 1}: ${p.refCode} -> ${a.name || p.name} gender=${a.gender}`);
   }
 
-  console.log(`✅ Done ${REFERENCE} - KPIs should now show Male 1 / Female 1 / Lagos 2 / Physically 2`);
+  const after: any = await Order.findOne({ reference: REFERENCE }).lean();
+  console.log(`AFTER: isGroup=${after.isGroup} genderCounts=${JSON.stringify(after.genderCounts)} attendanceCounts=${JSON.stringify(after.attendanceCounts)}`);
+  console.log(`✅ Done ${REFERENCE} - Dashboard should now show Male +1 / Female +1 (total gender = total participants)`);
   await mongoose.disconnect();
 }
 
