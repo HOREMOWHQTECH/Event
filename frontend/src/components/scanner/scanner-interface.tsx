@@ -19,8 +19,8 @@ const SCAN_SUCCESS_CSS = `
 @keyframes ihgcScanPop{0%{opacity:0;transform:translateY(22px) scale(.86)}65%{opacity:1;transform:translateY(-5px) scale(1.03)}100%{opacity:1;transform:none}}
 @keyframes ihgcScanHalo{0%{transform:scale(.7);opacity:.85}100%{transform:scale(1.85);opacity:0}}
 @keyframes ihgcScanSpark{0%{opacity:0;transform:translate(0,0) scale(.3)}25%{opacity:1}100%{opacity:0;transform:translate(var(--tx),var(--ty)) scale(1)}}
-.scan-win{position:absolute;inset:0;z-50;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 40%,rgba(142,227,214,.2),rgba(5,10,20,.92) 62%);backdrop-filter:blur(6px)}
-.scan-win__card{position:relative;width:min(100%,380px);overflow:hidden;border-radius:30px;border:1px solid rgba(142,227,214,.45);background:linear-gradient(160deg,#11263A,#0B1424 60%,#0E1020);padding:30px 24px 24px;text-align:center;color:white;box-shadow:0 30px 90px rgba(0,0,0,.6),0 0 45px rgba(142,227,214,.2);animation:ihgcScanPop .5s cubic-bezier(.2,.9,.25,1.2) both}
+.scan-win{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 40%,rgba(20,60,56,.97),rgba(5,10,20,.98) 70%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.scan-win__card{position:relative;width:min(100%,380px);overflow:hidden;border-radius:30px;border:2px solid rgba(142,227,214,.7);background:linear-gradient(160deg,#11263A,#0B1424 60%,#0E1020);padding:30px 24px 24px;text-align:center;color:white;box-shadow:0 30px 90px rgba(0,0,0,.6),0 0 45px rgba(142,227,214,.2);animation:ihgcScanPop .5s cubic-bezier(.2,.9,.25,1.2) both}
 .scan-win__card::before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(120deg,rgba(255,255,255,.1),transparent 35%,rgba(142,227,214,.08))}
 .scan-win__halo{position:absolute;left:50%;top:46px;width:92px;height:92px;margin-left:-46px;border-radius:999px;border:2px solid rgba(142,227,214,.7);animation:ihgcScanHalo 1.6s ease-out infinite}
 .scan-win__check{position:relative;z-index:2;display:flex;height:92px;width:92px;margin-inline:auto;align-items:center;justify-content:center;border-radius:999px;background:linear-gradient(135deg,#8EE3D6,#43BFAE);color:#062018;box-shadow:0 12px 40px rgba(142,227,214,.45)}
@@ -66,7 +66,10 @@ export function ScannerInterface() {
   return (
     <main className="fixed inset-0 z-[100] flex bg-[#0A0D18] font-body text-white selection:bg-[#8EE3D6] selection:text-[#0E1020]">
       <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#0E1020] shadow-[0_0_80px_rgba(0,0,0,0.5)] sm:mx-auto sm:h-[100dvh] sm:max-w-[480px] sm:border-x sm:border-white/10">
-        <section className="relative min-h-0 flex-1 overflow-hidden bg-[#0A0D18]">
+        <section
+          className="relative min-h-0 flex-1 overflow-hidden bg-[#0A0D18]"
+          aria-hidden={session.scanResult.type !== "idle"}
+        >
           <video
             ref={session.videoRef}
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
