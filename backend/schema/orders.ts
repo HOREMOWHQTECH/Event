@@ -52,7 +52,7 @@ const orderSchema = new mongoose.Schema<OrderDoc>(
     reference: {
       type: String,
       required: true,
-      maxlength: 16,
+      maxlength: 100,
       unique: true,
       trim: true,
     },
@@ -317,7 +317,7 @@ export interface PendingCheckoutDoc extends mongoose.Document {
 
 const pendingCheckoutSchema = new mongoose.Schema<PendingCheckoutDoc>(
   {
-    reference: { type: String, required: true, maxlength: 32, unique: true, trim: true },
+    reference: { type: String, required: true, maxlength: 100, unique: true, trim: true },
     idempotencyKey: { type: String, required: true, maxlength: 128, unique: true, trim: true },
     provider: { type: String, enum: PAYMENT_PROVIDERS, required: true },
     providerRef: { type: String, maxlength: 255, trim: true, default: null },

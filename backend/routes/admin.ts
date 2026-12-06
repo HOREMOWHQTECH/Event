@@ -8,6 +8,7 @@ import { Participant, Group, GroupSeat, TicketType } from '../schema/participant
 import { ScanEvent } from '../schema/scans.ts';
 import { ATTENDANCE_MODES, CURRENCIES, GENDERS } from '../constants/enums.ts';
 import { authenticateStaff, requireRole } from './auth.ts';
+import { lookupOrRecoverProviderOrder } from './participants.ts';
 import { listPaidPayments, recordGateScan } from '../lib/gate-scan.ts';
 import { toE164 } from '../lib/phone.ts';
 
@@ -451,7 +452,8 @@ router.post('/admin/payments/recover', authenticateStaff, requireRole('admin'), 
     if (!r.ok) return res.status(r.status).json(data);
 
     if (data.status === 'paid') {
-      const order: any = await Order.findOne({ reference }).lean();
+      const variants = [...new Set([reference, reference.toUpperCase()])];
+      const order: any = await Order.findOne({ reference: { $in: variants } }).lean();
       if (order) {
         const [tickets, stateInfo] = await Promise.all([ticketsForOrder(order), recoveryState(order)]);
         return res.json({ ...data, tickets, ...stateInfo });
@@ -467,10 +469,11 @@ router.post('/admin/payments/recover', authenticateStaff, requireRole('admin'), 
 
 router.post('/admin/payments/recover-details', authenticateStaff, requireRole('admin'), async (req: Request, res: Response) => {
   try {
-    const reference = cleanString(req.body?.reference, 32);
+    const reference = cleanString(req.body?.reference, 100);
     if (!reference) return res.status(400).json({ error: 'reference is required' });
 
-    const order: any = await Order.findOne({ reference, status: 'paid' }).lean();
+    const variants = [...new Set([reference, reference.toUpperCase()])];
+    const order: any = await Order.findOne({ reference: { $in: variants }, status: 'paid' }).lean();
     if (!order) return res.status(404).json({ error: 'Paid order not found' });
 
     const details = req.body?.details || {};
@@ -681,7 +684,8 @@ router.get(
       if (!rawReference) return res.status(400).json({ error: 'reference is required' });
 
       const reference = rawReference.toUpperCase();
-      let order: any = await Order.findOne({ reference, status: 'paid' }).lean();
+      const variants = [...new Set([rawReference, reference])];
+      let order: any = await Order.findOne({ reference: { $in: variants }, status: 'paid' }).lean();
 
       if (!order) {
         const ticket = await Participant.findOne({ refCode: reference, deletedAt: null })
@@ -694,13 +698,30 @@ router.get(
 
       if (!order) {
         const payment: any = await Payment.findOne({
-          $or: [{ providerRef: rawReference }, { providerChargeId: rawReference }],
+          $or: [
+            { providerRef: { $in: variants } },
+            { providerChargeId: { $in: variants } },
+          ],
           status: 'completed',
         })
           .select('orderId')
           .lean();
         if (payment?.orderId) {
           order = await Order.findOne({ _id: payment.orderId, status: 'paid' }).lean();
+        }
+      }
+
+      // The local record can be missing (missed webhook, legacy/restored data,
+      // or a provider reference whose format differs from the order reference).
+      // Verify with the payment provider and recover the order before giving up.
+      if (!order) {
+        try {
+          order = await lookupOrRecoverProviderOrder(rawReference);
+        } catch (err) {
+          console.warn('[GET /admin/tickets/:reference] provider recovery failed', {
+            reference: rawReference,
+            err: (err as Error)?.message,
+          });
         }
       }
 

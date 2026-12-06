@@ -169,8 +169,68 @@ function normalizeEmail(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
+function clampSeatCount(value: unknown, seats: number): number {
+  const count = Number(value);
+  if (!Number.isInteger(count) || count < 0) return 0;
+  return Math.min(count, seats);
+}
 
-function checkoutDataFromPaystack(reference: string, tx: any): CheckoutData | null {
+/**
+ * Rebuild the group payload for a paid provider transaction that never made it
+ * into the database (missed webhook, legacy checkout, restored database, etc.).
+ * Seat counts come from metadata when present, otherwise they are derived from
+ * the amount paid and the configured ticket price.
+ */
+async function providerGroupFromTransaction(
+  tx: any,
+  currency: string,
+  amountMinor: number
+): Promise<CheckoutData['group'] | null> {
+  const meta = tx?.metadata && typeof tx.metadata === 'object' ? tx.metadata : {};
+  const groupMeta = meta.group && typeof meta.group === 'object' ? meta.group : {};
+  const flagged =
+    meta.isGroup === true ||
+    meta.registrationType === 'group' ||
+    meta.type === 'group' ||
+    Object.keys(groupMeta).length > 0;
+  if (!flagged) return null;
+
+  let seats = Number(meta.totalSeats ?? meta.seats ?? groupMeta.totalSeats ?? groupMeta.seats);
+  if (!Number.isInteger(seats) || seats < 2 || seats > 500) {
+    const ticketType = await getStandardTicketType().catch(() => null);
+    const unit = ticketType ? ticketPriceMinor(ticketType, currency) : 0;
+    const derived = unit > 0 ? amountMinor / unit : NaN;
+    seats = Number.isInteger(derived) && derived >= 2 && derived <= 500 ? derived : 2;
+  }
+
+  const inviteeCount = clampSeatCount(meta.inviteeCount ?? groupMeta.inviteeCount, seats);
+  const hasChildren = meta.hasChildren === true || groupMeta.hasChildren === true;
+
+  return {
+    name:
+      cleanText(meta.groupName, 255) ||
+      cleanText(groupMeta.name, 255) ||
+      cleanText(meta.chapterZone, 255) ||
+      'Recovered group',
+    totalSeats: seats,
+    genderCounts: {
+      male: clampSeatCount(meta.genderCounts?.male ?? groupMeta.genderCounts?.male, seats),
+      female: clampSeatCount(meta.genderCounts?.female ?? groupMeta.genderCounts?.female, seats),
+    },
+    firstTimeCounts: { yes: inviteeCount, no: Math.max(0, seats - inviteeCount) },
+    inviteeCount,
+    hasChildren,
+    childCount: hasChildren ? clampSeatCount(meta.childCount ?? groupMeta.childCount, seats) : 0,
+  };
+}
+
+
+function checkoutDataFromPaystack(
+  
+  reference: string,
+  tx: any,
+  group: CheckoutData['group'] | null = null
+): CheckoutData | null {
   const currency = String(tx?.currency || '').toUpperCase();
   const amountMinor = Number(tx?.amount);
   const email = normalizeEmail(tx?.customer?.email);
@@ -192,6 +252,7 @@ function checkoutDataFromPaystack(reference: string, tx: any): CheckoutData | nu
   const safeEmail = EMAIL_RE.test(email) ? email : `${reference.toLowerCase()}@recovered.local`;
   const displayName = String(name).trim() || 'Anonymous (recovered)';
   const needsReview = !EMAIL_RE.test(email) || !String(name).trim();
+  const seats = group ? group.totalSeats : 1;
 
   return {
     v: 1,
@@ -209,22 +270,26 @@ function checkoutDataFromPaystack(reference: string, tx: any): CheckoutData | nu
     state: typeof tx?.metadata?.state === 'string' ? tx.metadata.state : null,
     chapterZone: null,
     attendanceMode: 'not_sure',
-    attendanceCounts: { physically: 0, online: 0, not_sure: 1 },
+    attendanceCounts: { physically: 0, online: 0, not_sure: seats },
     gender: null,
     firstTime: false,
     isMinor: false,
     guardianName: null,
     guardianPhoneE164: null,
-    isGroup: false,
-    seats: 1,
+    isGroup: !!group,
+    seats,
     ticketTypeId: null as any,
-    group: null,
+    group,
     _recovered: true,
     _needsReview: needsReview,
   } as any;
 }
 
-function checkoutDataFromFlutterwave(reference: string, tx: any): CheckoutData | null {
+function checkoutDataFromFlutterwave(
+  reference: string,
+  tx: any,
+  group: CheckoutData['group'] | null = null
+): CheckoutData | null {
   const currency = String(tx?.currency || '').toUpperCase();
   const amountMajor = Number(tx?.amount);
   const units = minorUnitsFor(currency);
@@ -241,6 +306,7 @@ function checkoutDataFromFlutterwave(reference: string, tx: any): CheckoutData |
   const safeEmail = EMAIL_RE.test(email) ? email : `${reference.toLowerCase()}@recovered.local`;
   const displayName = String(name).trim() || 'Anonymous (recovered)';
   const needsReview = !EMAIL_RE.test(email) || !String(name).trim();
+  const seats = group ? group.totalSeats : 1;
 
   return {
     v: 1,
@@ -258,16 +324,16 @@ function checkoutDataFromFlutterwave(reference: string, tx: any): CheckoutData |
     state: null,
     chapterZone: null,
     attendanceMode: 'not_sure',
-    attendanceCounts: { physically: 0, online: 0, not_sure: 1 },
+    attendanceCounts: { physically: 0, online: 0, not_sure: seats },
     gender: null,
     firstTime: false,
     isMinor: false,
     guardianName: null,
     guardianPhoneE164: null,
-    isGroup: false,
-    seats: 1,
+    isGroup: !!group,
+    seats,
     ticketTypeId: null as any,
-    group: null,
+    group,
     _recovered: true,
     _needsReview: needsReview,
   } as any;
@@ -277,7 +343,12 @@ async function recoverCheckoutDataFromProvider(reference: string): Promise<{ dat
   try {
     const tx = await fetchPaystackTransaction(reference);
     if (tx?.status === 'success') {
-      const data = checkoutDataFromPaystack(reference, tx);
+      const currency = String(tx?.currency || '').toUpperCase();
+      const amountMinor = Number(tx?.amount);
+      const group = Number.isInteger(amountMinor) && amountMinor > 0
+        ? await providerGroupFromTransaction(tx, currency, amountMinor).catch(() => null)
+        : null;
+      const data = checkoutDataFromPaystack(reference, tx, group);
       if (data) return { data, raw: tx };
     }
   } catch (err) {
@@ -287,7 +358,15 @@ async function recoverCheckoutDataFromProvider(reference: string): Promise<{ dat
   try {
     const tx = await fetchFlutterwaveTransaction(reference);
     if (tx?.status === 'successful') {
-      const data = checkoutDataFromFlutterwave(reference, tx);
+      const currency = String(tx?.currency || '').toUpperCase();
+      const units = minorUnitsFor(currency);
+      const amountMinor = Number.isFinite(Number(tx?.amount))
+        ? Math.round(Number(tx.amount) * (units || 100))
+        : NaN;
+      const group = Number.isInteger(amountMinor) && amountMinor > 0
+        ? await providerGroupFromTransaction(tx, currency, amountMinor).catch(() => null)
+        : null;
+      const data = checkoutDataFromFlutterwave(reference, tx, group);
       if (data) return { data, raw: tx };
     }
   } catch (err) {
@@ -368,6 +447,113 @@ async function verifyAndFulfill(reference: string, data: CheckoutData, meta?: { 
 async function recoverPaidCheckout(reference: string): Promise<CheckoutData | null> {
   const recovered = await recoverCheckoutDataFromProvider(reference);
   return recovered?.data || null;
+}
+
+/**
+ * Resolve a provider reference to a paid order, recovering and fulfilling the
+ * order from the provider when the local record is missing (missed webhook,
+ * legacy checkout, restored database, etc.). This is what lets admin ticket
+ * lookup find group orders whose provider reference format differs from the
+ * order reference.
+ */
+export async function lookupOrRecoverProviderOrder(reference: string): Promise<any | null> {
+  const clean = String(reference || '').trim();
+  if (!clean) return null;
+
+  const variants = [...new Set([clean, clean.toUpperCase()])];
+
+  const existingOrder = await Order.findOne({ reference: { $in: variants }, status: PAID_STATUS }).lean();
+  if (existingOrder) return existingOrder;
+
+  let provider: PaymentProvider | null = null;
+  let tx: any = null;
+  try {
+    const paystackTx = await fetchPaystackTransaction(clean);
+    if (paystackTx?.status === 'success') {
+      provider = 'paystack';
+      tx = paystackTx;
+    }
+  } catch {
+    // not a Paystack reference; try Flutterwave below
+  }
+  if (!tx) {
+    try {
+      const flwTx = await fetchFlutterwaveTransaction(clean);
+      if (flwTx?.status === 'successful') {
+        provider = 'flutterwave';
+        tx = flwTx;
+      }
+    } catch {
+      // not found with either provider
+    }
+  }
+  if (!tx || !provider) return null;
+
+  const meta = tx?.metadata && typeof tx.metadata === 'object' ? tx.metadata : {};
+  const isEventPayment =
+    /^HGC-/i.test(clean) ||
+    (typeof meta.orderId === 'string' && meta.orderId.length > 0) ||
+    meta.isGroup === true ||
+    meta.registrationType === 'group';
+  if (!isEventPayment) return null;
+
+  // Legacy orders stored the Mongo id in metadata.orderId rather than using it
+  // as the order reference.
+  if (typeof meta.orderId === 'string' && mongoose.isValidObjectId(meta.orderId)) {
+    const byMetadata = await Order.findOne({ _id: meta.orderId, status: PAID_STATUS }).lean();
+    if (byMetadata) return byMetadata;
+  }
+
+  const refs = new Set<string>(variants);
+  const providerRef = provider === 'paystack' ? tx?.reference : tx?.tx_ref;
+  if (providerRef) refs.add(String(providerRef));
+  const chargeIds = new Set<string>();
+  for (const id of [tx?.id, tx?.flw_ref, provider === 'paystack' ? tx?.reference : null]) {
+    if (id !== undefined && id !== null && String(id).trim()) chargeIds.add(String(id));
+  }
+
+  const payment: any = await Payment.findOne({
+    status: 'completed',
+    $or: [
+      { providerRef: { $in: [...refs] } },
+      { providerChargeId: { $in: [...chargeIds] } },
+    ],
+  })
+    .select('orderId')
+    .lean();
+  if (payment?.orderId) {
+    const paid = await Order.findOne({ _id: payment.orderId, status: PAID_STATUS }).lean();
+    if (paid) return paid;
+  }
+
+  const currency = String(tx?.currency || '').toUpperCase();
+  const canonical = provider === 'paystack'
+    ? String(tx?.reference || clean)
+    : String(tx?.tx_ref || clean);
+  let data: CheckoutData | null = null;
+  if (provider === 'paystack') {
+    const amountMinor = Number(tx?.amount);
+    const group = Number.isInteger(amountMinor) && amountMinor > 0
+      ? await providerGroupFromTransaction(tx, currency, amountMinor).catch(() => null)
+      : null;
+    data = checkoutDataFromPaystack(canonical, tx, group);
+  } else {
+    const units = minorUnitsFor(currency);
+    const amountMinor = Number.isFinite(Number(tx?.amount))
+      ? Math.round(Number(tx.amount) * (units || 100))
+      : NaN;
+    const group = Number.isInteger(amountMinor) && amountMinor > 0
+      ? await providerGroupFromTransaction(tx, currency, amountMinor).catch(() => null)
+      : null;
+    data = checkoutDataFromFlutterwave(canonical, tx, group);
+  }
+  if (!data) return null;
+
+  const result = await verifyAndFulfill(canonical, data, {
+    providerChargeId: tx?.id !== undefined && tx?.id !== null ? String(tx.id) : null,
+    webhookEventId: `recovered:${canonical}`,
+  });
+  return result.status === 'paid' ? result.order : null;
 }
 
 function verifyPaystackWebhookSignature(req: Request): boolean {
