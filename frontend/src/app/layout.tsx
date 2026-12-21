@@ -4,16 +4,16 @@ import "@/styles/globals.css";
 import { SITE_CONFIG } from "@/config/site";
 import { InstallPromptGate } from "@/components/ui/install-prompt-gate";
 
-const montserrat = Montserrat({
+const onest = Onest({
   subsets: ["latin"],
-  variable: "--font-montserrat",
+  variable: "--font-onest",
   display: "swap",
-  weight: ["500", "600", "700", "800"],
+  weight: ["400", "500", "600", "700"],
 });
 
-const inter = Inter({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-jetbrains",
   display: "swap",
   weight: ["400", "500", "600", "700"],
 });

@@ -4,9 +4,35 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Phone, Mail, Menu, X, MessageCircle, Share2 } from "lucide-react";
-import { FacebookIcon, YoutubeIcon, XIcon } from "@/components/icons/social-icons";
-import { SITE_CONFIG } from "@/config/site";
+import { ChevronDown, Menu, X, ArrowRight } from "lucide-react";
+import { CONFERENCE_INFO } from "@/data/conference";
+
+const PRIMARY_LINKS = [
+  { label: "Home", href: "/" },
+  { label: "About", href: "/about" },
+  { label: "IHC26", href: "/conference" },
+  { label: "Programme", href: "/programme" },
+  { label: "Ministers", href: "/ministers" },
+  { label: "Find My Tickets", href: "/find-my-tickets" },
+];
+
+const MORE_LINKS = [
+  { label: "Camp Information", href: "/camp-info" },
+  { label: "FAQ", href: "/faq" },
+  { label: "Contact", href: "/contact" },
+];
+
+const ALL_LINKS = [
+  { label: "Home", href: "/" },
+  { label: "About", href: "/about" },
+  { label: "IHC26", href: "/conference" },
+  { label: "Programme", href: "/programme" },
+  { label: "Ministers", href: "/ministers" },
+  { label: "Camp Information", href: "/camp-info" },
+  { label: "Find My Tickets", href: "/find-my-tickets" },
+  { label: "FAQ", href: "/faq" },
+  { label: "Contact", href: "/contact" },
+];
 
 export function Header() {
   const pathname = usePathname();
@@ -32,45 +58,40 @@ export function Header() {
   // in a rAF and keeping the previous value in a ref means no React render (and
   // no listener churn) on every scroll event.
   useEffect(() => {
-    let raf = 0;
-
-    const update = () => {
-      raf = 0;
-      const current = window.scrollY;
-      const previous = lastScrollY.current;
-      lastScrollY.current = current;
-      const shouldShow = !(current > previous && current > 60);
-      setShowSocialBar((shown) => (shown === shouldShow ? shown : shouldShow));
-    };
-
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(update);
-    };
-
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMoreOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKey);
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (raf) cancelAnimationFrame(raf);
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKey);
     };
   }, []);
 
-  const socials = [
-    { href: SITE_CONFIG.socials.facebook, icon: <FacebookIcon className="w-3.5 h-3.5" />, label: "Facebook" },
-    { href: SITE_CONFIG.socials.youtube, icon: <YoutubeIcon className="w-3.5 h-3.5" />, label: "YouTube" },
-    { href: SITE_CONFIG.socials.x, icon: <XIcon className="w-3.5 h-3.5" />, label: "X" },
-    { href: SITE_CONFIG.contact.whatsAppUrl, icon: <MessageCircle className="w-3.5 h-3.5" strokeWidth={1.5} />, label: "WhatsApp" },
-  ];
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [mobileOpen]);
 
-  const handleShare = () => {
-    if (!navigator.share) return;
-    navigator
-      .share({
-        title: SITE_CONFIG.eventTitle,
-        text: `${SITE_CONFIG.eventTitle} — Theme: "${SITE_CONFIG.theme}"`,
-        url: window.location.href,
-      })
-      .catch(() => {});
-  };
+  const isMoreActive = MORE_LINKS.some((item) => item.href === pathname);
 
   return (
     <>
@@ -145,6 +166,7 @@ export function Header() {
             </button>
           </div>
         </div>
+      </div>
 
         {mobileMenuOpen && (
           <div data-lenis-prevent className="md:hidden fixed inset-x-0 top-15 bottom-0 bg-white z-40 p-6 flex flex-col justify-between overflow-y-auto animate-in slide-in-from-top-2 duration-200">
@@ -153,25 +175,34 @@ export function Header() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="text-lg font-semibold text-[#111320] hover:text-[#0E1020] py-2 border-b border-gray-100"
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center justify-between rounded-xl px-4 py-3.5 text-[16px] transition-colors ${
+                    active
+                      ? "bg-[#eaf5f3] text-[#0e7a6e] font-medium"
+                      : "text-[#1f2937] hover:bg-[#f3f4f6]"
+                  }`}
                 >
-                  {link.label}
+                  <span>{link.label}</span>
+                  <ArrowRight className="h-4 w-4 text-[#9ca3af]" />
                 </Link>
-              ))}
-            </nav>
-            
-            <div className="pt-6 space-y-3">
+              );
+            })}
+
+            <div className="mt-4 border-t border-[#e5e7eb] pt-4 grid gap-2.5">
               <Link
                 href="/register"
-                onClick={() => setMobileMenuOpen(false)}
-                className="w-full inline-flex items-center justify-center px-6 py-3 rounded-full bg-[#8EE3D6] text-[#0E1020] font-bold text-sm tracking-wide shadow-sm"
+                onClick={() => setMobileOpen(false)}
+                className="btn btn-primary w-full"
               >
-                Register Now (Individual / Group)
+                Register Now
               </Link>
-              <div className="text-center text-xs text-gray-500 pt-2">
-                Help desk: {SITE_CONFIG.contact.phone}
-              </div>
+              <Link
+                href="/find-my-tickets"
+                onClick={() => setMobileOpen(false)}
+                className="btn btn-outline w-full"
+              >
+                Find My Tickets
+              </Link>
             </div>
           </div>
         )}
@@ -206,8 +237,7 @@ export function Header() {
             <Share2 className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
         </div>
-      </div>
       )}
-    </>
+    </header>
   );
 }

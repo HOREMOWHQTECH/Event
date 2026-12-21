@@ -612,6 +612,20 @@ const MAX_TICKETS = (() => {
   return Number.isInteger(value) && value > 0 ? value : 20000;
 })();
 
+// NGN payers may enter a custom contribution amount only from this moment
+// (00:00 WAT on day 2 of the event). Before that the standard fee is locked.
+const NGN_CUSTOM_AMOUNT_UNLOCK_AT = Date.parse(
+  process.env.NGN_CUSTOM_AMOUNT_UNLOCK_AT || '2026-12-09T00:00:00+01:00'
+);
+
+// Foreign currencies are locked at a flat 20 units of their own currency
+// ($20.00 / €20.00 / £20.00) per participant, regardless of ticket type price.
+const FOREIGN_LOCKED_MINOR: Record<string, number> = {
+  USD: 2000,
+  EUR: 2000,
+  GBP: 2000,
+};
+
 function envTicketPrices(): { currency: string; amountMinor: number }[] {
   return CURRENCIES.map((currency) => {
     const raw = process.env[`TICKET_PRICE_${currency}`];

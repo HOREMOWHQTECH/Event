@@ -1,17 +1,23 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
+import { ArrowRight } from "lucide-react";
+import { CONFERENCE_INFO, ABOUT_PILLARS } from "@/data/conference";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
-import { BookOpen, Globe2, Heart, Users, MapPin } from "lucide-react";
+import { SITE_CONFIG } from "@/config/site";
 
-export const metadata = {
-  title: "About HOREMOW | Holiness Revival Movement Worldwide",
-  description: "Learn about the Holiness Revival Movement Worldwide (HOREMOW), founded by Pastor Paul Rika, its biblical mission, global presence, and the International Holiness General Conference.",
+export const metadata: Metadata = {
+  title: "About HOREMOW | IHGC 2026",
+  description:
+    "Learn about the Holiness Revival Movement Worldwide (HOREMOW), its origins, mission, ministries, and global reach.",
 };
 
 export default function AboutPage() {
+  const about = SITE_CONFIG.about;
+
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="relative isolate min-h-screen bg-white pt-28 pb-20 sm:pt-36 sm:pb-28">
       <Header />
 
       <section className="relative bg-[#0E1020] text-white py-20 sm:py-28 overflow-hidden">
@@ -29,12 +35,11 @@ export default function AboutPage() {
         <div className="relative z-10 max-w-[1240px] mx-auto px-6 sm:px-8 text-center space-y-4">
           <span className="text-xs font-bold uppercase tracking-widest text-[#8EE3D6]">
             About the Ministry
-          </span>
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight">
-            Holiness Revival Movement Worldwide
-          </h1>
-          <p className="text-base sm:text-xl text-gray-300 max-w-3xl mx-auto leading-relaxed">
-            A non-denominational Christian movement dedicated to reviving biblical righteousness, inward and outward holiness, and preparing believers across all churches for the rapture.
+          </p>
+          <h1 className="h-hero text-[#111827]">{CONFERENCE_INFO.ministryName}</h1>
+          <p className="text-base leading-relaxed text-[#4b5563] sm:text-lg">
+            A non-denominational Christian movement dedicated to reviving biblical righteousness,
+            inward and outward holiness, and preparing believers across all churches for the rapture.
           </p>
         </div>
       </section>
@@ -140,6 +145,8 @@ export default function AboutPage() {
                 Impacting millions across nations, languages, and denominations.
               </p>
             </div>
+          </div>
+        </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="p-6 rounded-[20px] bg-[#F8FAFC] border border-gray-100 space-y-4">
@@ -218,31 +225,51 @@ export default function AboutPage() {
               </p>
             </div>
 
-            <div className="overflow-hidden rounded-[18px] border border-gray-200 shadow-sm bg-white">
-              <div className="aspect-[16/9] w-full min-h-[360px] sm:min-h-[420px]">
-                <iframe
-                  src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d4096.546839279105!2d7.057758310743839!3d8.829087291188033!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x104e8a458c737ff9%3A0x8547b10178d75a9c!2sHoliness%20Camp%20Ground%2C%20Kwali%20Abuja!5e1!3m2!1sen!2sng!4v1794127232959!5m2!1sen!2sng"
-                  width="100%"
-                  height="100%"
-                  style={{ border: 0 }}
-                  allowFullScreen
-                  loading="lazy"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  title="Google Maps Location - Holiness Campground, Kwali, Abuja"
-                />
-              </div>
-            </div>
+        <div className="space-y-6">
+          <div>
+            <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
+              Ministries &amp; Reach
+            </p>
+            <h2 className="h-section mt-2">Activities and Global Presence</h2>
+          </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-              <div className="text-xs text-gray-500">
-                <span className="font-semibold text-gray-700">Landmark:</span> Behind FGC, Kwali, along the Abuja-Lokoja Expressway.
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            {ABOUT_PILLARS.map((p) => (
+              <div key={p.index} className="card bg-white p-6 sm:p-8 space-y-4">
+                <span className="font-mono text-xs text-[#0e7a6e]">{p.index}.</span>
+                <h3 className="text-lg font-medium text-[#111827]">{p.title}</h3>
+                <p className="text-sm leading-relaxed text-[#4b5563]">{p.description}</p>
               </div>
+            ))}
+          </div>
+
+          <div className="card bg-white p-6 sm:p-8 space-y-3">
+            <h3 className="text-lg font-medium text-[#111827]">Literature &amp; Media Outreach</h3>
+            <p className="text-sm leading-relaxed text-[#4b5563]">{about.activities}</p>
+            <p className="text-sm leading-relaxed text-[#4b5563]">
+              <span className="font-medium text-[#111827]">Global reach:</span>{" "}
+              {about.globalReach}
+            </p>
+          </div>
+        </div>
+
+        <div className="card overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-6 p-6 sm:p-10 space-y-4">
+            <p className="text-xs font-medium tracking-wide text-[#0e7a6e]">
+              Headquarters &amp; Campground
+            </p>
+            <h2 className="h-card text-[#111827]">{CONFERENCE_INFO.venueShort}</h2>
+            <p className="text-base leading-relaxed text-[#4b5563]">
+              The international headquarters and campground of the Holiness Revival Movement
+              Worldwide, located {CONFERENCE_INFO.landmark}
+            </p>
+            <div className="pt-2 flex flex-wrap gap-4">
               <Link
                 href="/camp-info"
-                className="text-xs font-bold text-[#0E7A6E] hover:underline inline-flex items-center gap-1"
+                className="link-arrow text-sm font-medium text-[#111827]"
               >
-                <span>View Camp Info & Travel Advisory</span>
-                <span>→</span>
+                <span>View Camp Info &amp; Travel Advisory</span>
+                <ArrowRight className="h-4 w-4 text-[#0e7a6e]" />
               </Link>
             </div>
           </section>
@@ -261,18 +288,18 @@ export default function AboutPage() {
               >
                 Register for IHGC 2026
               </Link>
-              <Link
-                href="/conference"
-                className="inline-flex items-center justify-center px-8 py-3.5 rounded-full border border-gray-300 text-[#111320] font-semibold text-sm hover:bg-gray-50 transition-all"
-              >
-                Conference Details
-              </Link>
             </div>
-          </section>
-
+          </div>
+          <div className="lg:col-span-6 h-72 lg:h-full relative">
+            <Image
+              src={CONFERENCE_INFO.assets.campground}
+              alt="Holiness Campground, Kwali, Abuja"
+              fill
+              className="object-cover"
+            />
+          </div>
         </div>
-      </main>
-
+      </div>
       <Footer />
     </div>
   );

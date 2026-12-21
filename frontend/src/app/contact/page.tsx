@@ -1,16 +1,19 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Phone, MessageCircle, MapPin, ArrowRight } from "lucide-react";
+import { CONFERENCE_INFO } from "@/data/conference";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
-import { Phone, MessageCircle, MapPin } from "lucide-react";
-import { SITE_CONFIG } from "@/config/site";
 
-export const metadata = {
-  title: "Contact Us | IHGC 2026",
-  description: "Get in touch with the Horemow International Holiness General Conference planning committee.",
+export const metadata: Metadata = {
+  title: "Contact | IHGC 2026",
+  description:
+    "Contact the International Holiness General Conference 2026 team for registration, arrival, and group booking inquiries.",
 };
 
 export default function ContactPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="relative isolate min-h-screen bg-white pt-28 pb-20 sm:pt-36 sm:pb-28">
       <Header />
 
       <section className="bg-[#0E1020] text-white py-16 sm:py-20 text-center space-y-4">
@@ -74,6 +77,13 @@ export default function ContactPage() {
                 </a>
               </div>
             </div>
+            <a
+              href={CONFERENCE_INFO.contact.phoneTel}
+              className="btn btn-primary w-full sm:w-auto"
+            >
+              <span>{CONFERENCE_INFO.contact.phone}</span>
+            </a>
+          </div>
 
             <div className="bg-[#F8FAFC] p-6 rounded-[20px] border border-gray-100 flex flex-col justify-between space-y-4">
               <div className="space-y-3">
@@ -89,7 +99,15 @@ export default function ContactPage() {
                 WAT Timezone (UTC+1)
               </div>
             </div>
-
+            <a
+              href={CONFERENCE_INFO.contact.whatsAppUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-outline w-full sm:w-auto"
+            >
+              <span>Chat on WhatsApp</span>
+              <ArrowRight className="h-4 w-4" />
+            </a>
           </div>
 
           <div className="space-y-4">
@@ -108,13 +126,40 @@ export default function ContactPage() {
                 />
               </div>
             </div>
+            <Link
+              href="/camp-info"
+              className="link-arrow text-base font-medium text-[#111827]"
+            >
+              <span>Location &amp; Travel Directions</span>
+              <ArrowRight className="h-4 w-4 text-[#0e7a6e]" />
+            </Link>
           </div>
-
         </div>
-      </section>
 
+        <div className="card overflow-hidden bg-white">
+          <div className="border-b border-[#e5e7eb] p-6 sm:p-8">
+            <p className="text-xs font-medium tracking-wide text-[#0e7a6e]">
+              Venue Location
+            </p>
+            <h2 className="mt-1.5 h-card text-[#111827]">{CONFERENCE_INFO.venue}</h2>
+            <p className="mt-1 text-sm text-[#4b5563]">{CONFERENCE_INFO.landmark}</p>
+          </div>
+          <div className="aspect-[16/9] w-full min-h-[320px] sm:min-h-[420px]">
+            <iframe
+              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3942.5413190054555!2d7.057758310743839!3d8.829087291188033!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x104e8a458c737ff9%3A0x8547b10178d75a9c!2sHoliness%20Camp%20Ground%2C%20Kwali%20Abuja!5e0!3m2!1sen!2sng!4v1795684907412!5m2!1sen!2sng"
+              title="Holiness Campground, Kwali, Abuja — Google Map"
+              width="100%"
+              height="100%"
+              style={{ border: 0 }}
+              allowFullScreen
+              loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
+              className="h-full w-full"
+            />
+          </div>
+        </div>
+      </div>
       <Footer />
     </div>
   );
 }
-

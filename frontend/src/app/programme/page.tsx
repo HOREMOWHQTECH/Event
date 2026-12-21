@@ -1,231 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Image from "next/image";
+import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { Download, Calendar, Clock, MapPin, X } from "lucide-react";
+import { CONFERENCE_INFO, PROGRAMME_DAYS } from "@/data/conference";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
-import {
-  Calendar,
-  Clock,
-  Download,
-  Maximize2,
-  X,
-  FileText,
-  Sparkles,
-  BookOpen,
-  MapPin,
-  CheckCircle2,
-} from "lucide-react";
-import { SITE_CONFIG } from "@/config/site";
-
-type ScheduleSession = {
-  time: string;
-  category: string;
-  title: string;
-  badgeColor?: string;
-};
-
-type DaySchedule = {
-  date: string;
-  dayLabel: string;
-  theme?: string;
-  sessions: ScheduleSession[];
-};
-
-// Official confirmed timetable extracted directly from the conference programme schedule
-const OFFICIAL_SCHEDULE: DaySchedule[] = [
-  {
-    date: "2026-12-08",
-    dayLabel: "Tuesday, 8th Dec",
-    theme: "Welcome & Opening Revival",
-    sessions: [
-      {
-        time: "4:00 PM – 4:30 PM",
-        category: "Arrival & Registration",
-        title: "Welcome To Int'l Holiness General Conference, 2026",
-        badgeColor: "bg-teal-50 text-[#0E7A6E] border-teal-200",
-      },
-      {
-        time: "4:30 PM – 6:00 PM",
-        category: "Book Review",
-        title: "HOREMOW Ministry Celebrated At The Birthday Of The International Director",
-        badgeColor: "bg-indigo-50 text-indigo-700 border-indigo-200",
-      },
-      {
-        time: "6:15 PM – 7:00 PM",
-        category: "Prayer Session",
-        title: "Having the Best of The Conference",
-        badgeColor: "bg-purple-50 text-purple-700 border-purple-200",
-      },
-      {
-        time: "7:30 PM – 9:00 PM",
-        category: "Revival Message",
-        title: "Jesus The Way, The Truth And The Life",
-        badgeColor: "bg-amber-50 text-amber-800 border-amber-200",
-      },
-    ],
-  },
-  {
-    date: "2026-12-09",
-    dayLabel: "Wednesday, 9th Dec",
-    theme: "Spiritual Warfare & Godly Righteousness",
-    sessions: [
-      {
-        time: "6:45 AM – 7:45 AM",
-        category: "Morning Warfare",
-        title: "Understanding The Scriptures On Satanic Bondage",
-        badgeColor: "bg-rose-50 text-rose-700 border-rose-200",
-      },
-      {
-        time: "8:00 AM – 9:30 AM",
-        category: "Morning Message",
-        title: "Turning From Idols, Demons, And Charms To Jesus And Righteousness",
-        badgeColor: "bg-sky-50 text-sky-700 border-sky-200",
-      },
-      {
-        time: "10:45 AM – 12:15 PM",
-        category: "Morning Teaching",
-        title: "The Christian Religion",
-        badgeColor: "bg-emerald-50 text-emerald-800 border-emerald-200",
-      },
-      {
-        time: "12:30 PM – 2:00 PM",
-        category: "Afternoon Varieties",
-        title: "Group Prayers And Warfare",
-        badgeColor: "bg-cyan-50 text-cyan-800 border-cyan-200",
-      },
-      {
-        time: "4:30 PM – 6:00 PM",
-        category: "Book Review",
-        title: "Instructions To Women On Godly Living With Any Kind Of Husband",
-        badgeColor: "bg-indigo-50 text-indigo-700 border-indigo-200",
-      },
-      {
-        time: "6:15 PM – 7:00 PM",
-        category: "Prayer Session",
-        title: "God's Grace Upon Marriages",
-        badgeColor: "bg-purple-50 text-purple-700 border-purple-200",
-      },
-      {
-        time: "7:30 PM – 9:00 PM",
-        category: "Revival Message",
-        title: "The Way The Lord Ministers To Me In Prophecies And Revelations",
-        badgeColor: "bg-amber-50 text-amber-800 border-amber-200",
-      },
-    ],
-  },
-  {
-    date: "2026-12-10",
-    dayLabel: "Thursday, 10th Dec",
-    theme: "Victory Through Christ Over Darkness",
-    sessions: [
-      {
-        time: "6:45 AM – 7:45 AM",
-        category: "Morning Warfare",
-        title: "Let's Bind The Strong Man To Set People Free",
-        badgeColor: "bg-rose-50 text-rose-700 border-rose-200",
-      },
-      {
-        time: "8:00 AM – 9:30 AM",
-        category: "Morning Message",
-        title: "At The Name Of Jesus, Every Power Must Bow",
-        badgeColor: "bg-sky-50 text-sky-700 border-sky-200",
-      },
-      {
-        time: "10:45 AM – 12:15 PM",
-        category: "Morning Teaching",
-        title: "The Religion Of Darkness",
-        badgeColor: "bg-emerald-50 text-emerald-800 border-emerald-200",
-      },
-      {
-        time: "12:30 PM – 2:00 PM",
-        category: "Afternoon Varieties",
-        title: "Contending With The Spirit Of Oppression, Witchcraft And Backsliding",
-        badgeColor: "bg-cyan-50 text-cyan-800 border-cyan-200",
-      },
-      {
-        time: "4:30 PM – 6:00 PM",
-        category: "Book Review",
-        title: "Understanding Witchcrafts And Their Activities In The Church",
-        badgeColor: "bg-indigo-50 text-indigo-700 border-indigo-200",
-      },
-      {
-        time: "6:15 PM – 7:00 PM",
-        category: "Prayer Session",
-        title: "Cleansing The Church Of Witchcrafts And Satanism",
-        badgeColor: "bg-purple-50 text-purple-700 border-purple-200",
-      },
-      {
-        time: "7:30 PM – 9:00 PM",
-        category: "Revival Message",
-        title: "The Victory Of Christ Kingdom Over Satan's Kingdom",
-        badgeColor: "bg-amber-50 text-amber-800 border-amber-200",
-      },
-    ],
-  },
-  {
-    date: "2026-12-11",
-    dayLabel: "Friday, 11th Dec",
-    theme: "Deliverance, Praise & The Lord's Supper",
-    sessions: [
-      {
-        time: "6:45 AM – 7:45 AM",
-        category: "Morning Warfare",
-        title: "Whatever We Loose On Earth Shall Be Loose In Heaven",
-        badgeColor: "bg-rose-50 text-rose-700 border-rose-200",
-      },
-      {
-        time: "8:00 AM – 9:30 AM",
-        category: "Morning Message",
-        title: "The Doctrine And Activities Of False Exorcist",
-        badgeColor: "bg-sky-50 text-sky-700 border-sky-200",
-      },
-      {
-        time: "10:45 AM – 12:15 PM",
-        category: "Morning Teaching",
-        title: "The Religion of Ishmaelites",
-        badgeColor: "bg-emerald-50 text-emerald-800 border-emerald-200",
-      },
-      {
-        time: "12:30 PM – 2:00 PM",
-        category: "Afternoon Varieties",
-        title: "Testimonies Of God's Power, Goodness And Mercy",
-        badgeColor: "bg-cyan-50 text-cyan-800 border-cyan-200",
-      },
-      {
-        time: "4:30 PM – 6:00 PM",
-        category: "Book Review",
-        title: "Question And Answer",
-        badgeColor: "bg-indigo-50 text-indigo-700 border-indigo-200",
-      },
-      {
-        time: "6:15 PM – 7:00 PM",
-        category: "Prayer Session",
-        title: "Thanksgiving, Praise And Worship",
-        badgeColor: "bg-purple-50 text-purple-700 border-purple-200",
-      },
-      {
-        time: "7:30 PM – 9:00 PM",
-        category: "Revival Message",
-        title: "Partaking In The Lord's Supper",
-        badgeColor: "bg-amber-50 text-amber-800 border-amber-200",
-      },
-    ],
-  },
-];
 
 export default function ProgrammePage() {
-  const [activeDate, setActiveDate] = useState<string>("2026-12-08");
-  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [activeDay, setActiveDay] = useState(PROGRAMME_DAYS[0].date);
+  const [posterOpen, setPosterOpen] = useState(false);
 
-  const selectedDay = useMemo(
-    () => OFFICIAL_SCHEDULE.find((d) => d.date === activeDate) || OFFICIAL_SCHEDULE[0],
-    [activeDate]
-  );
+  const selectedDay =
+    PROGRAMME_DAYS.find((d) => d.date === activeDay) || PROGRAMME_DAYS[0];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9FBFA]">
+    <div className="relative isolate min-h-screen bg-white pt-28 pb-20 sm:pt-36 sm:pb-28">
       <Header />
 
       <section className="relative overflow-hidden bg-[#0A101D] text-white py-16 sm:py-24">
@@ -249,33 +40,7 @@ export default function ProgrammePage() {
           <p className="text-gray-300 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
             Theme: <strong className="text-white">&ldquo;{SITE_CONFIG.theme}&rdquo;</strong> · 8–11 December 2026 at Holiness Campground, Kwali, Abuja.
           </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <a
-              href="/images/conference_programme.jpeg"
-              download="IHGC-2026-Programme-Schedule.jpeg"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0E7A6E] text-white text-xs sm:text-sm font-bold shadow-lg shadow-[#0E7A6E]/30 hover:bg-[#0B655B] transition-all"
-            >
-              <Download className="w-4 h-4" />
-              Download Timetable (JPEG)
-            </a>
-            <button
-              type="button"
-              onClick={() => setLightboxOpen(true)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-semibold border border-white/20 transition-all"
-            >
-              <Maximize2 className="w-4 h-4 text-[#8EE3D6]" />
-              View Fullscreen Image
-            </button>
-            <Link
-              href="/register"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white text-[#0A101D] text-xs sm:text-sm font-bold hover:bg-gray-100 transition-all"
-            >
-              Register Now
-            </Link>
-          </div>
         </div>
-      </section>
 
       <main className="py-12 sm:py-20 flex-1">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
@@ -356,7 +121,16 @@ export default function ProgrammePage() {
                 </div>
               </div>
             </div>
-          </section>
+          </div>
+          <div className="lg:col-span-7 relative min-h-[320px]">
+            <Image
+              src={CONFERENCE_INFO.assets.timetable}
+              alt="IHGC 2026 Programme Schedule Poster"
+              fill
+              className="object-cover object-top"
+            />
+          </div>
+        </div>
 
           <section className="space-y-8">
             <div className="text-center space-y-3">
@@ -392,6 +166,7 @@ export default function ProgrammePage() {
                 );
               })}
             </div>
+          </div>
 
             <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-10 shadow-lg shadow-slate-200/40 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-slate-100 gap-4">
@@ -446,24 +221,48 @@ export default function ProgrammePage() {
             <p className="text-gray-300 max-w-xl mx-auto text-sm sm:text-base leading-relaxed">
               Registration is open online for individuals and church groups worldwide. Register now to secure your pass and unique entry barcode.
             </p>
-            <div className="pt-2">
-              <Link
-                href="/register"
-                className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-[#0E7A6E] text-white font-bold text-sm shadow-xl shadow-[#0E7A6E]/30 hover:bg-[#0B655B] transition-colors"
-              >
-                Proceed to Registration
-              </Link>
-            </div>
-          </section>
-
+            <ul className="mt-4 divide-y divide-[#f3f4f6]">
+              {selectedDay.sessions.map((session) => (
+                <li
+                  key={`${selectedDay.date}-${session.time}`}
+                  className="flex flex-col gap-1 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
+                >
+                  <div className="min-w-0">
+                    <span className="text-xs text-[#6b7280]">{session.category}</span>
+                    <p className="text-sm font-medium text-[#111827] sm:text-base">
+                      {session.title}
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs text-[#0e7a6e] tabular-nums">
+                    <Clock className="h-3.5 w-3.5" />
+                    {session.time}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-      </main>
+
+        <div className="card p-6 sm:p-10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="h-card text-[#111827]">Ready to attend IHGC 2026?</h2>
+            <p className="mt-1 text-sm text-[#4b5563]">
+              Registration is open now — {CONFERENCE_INFO.feeSummary}.
+            </p>
+          </div>
+          <Link href="/register" className="btn btn-primary shrink-0">
+            Register Now
+          </Link>
+        </div>
+      </div>
 
       {lightboxOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
+          aria-label="IHGC 2026 Programme Poster"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setPosterOpen(false)}
         >
           <div className="relative max-w-5xl w-full h-[90vh] flex flex-col bg-[#0A101D] rounded-2xl overflow-hidden border border-white/10">
             <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-black/40">
