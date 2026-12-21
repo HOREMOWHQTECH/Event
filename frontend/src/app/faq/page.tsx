@@ -1,56 +1,17 @@
-"use client";
-
-import { useState } from "react";
-import Link from "next/link";
+import type { Metadata } from "next";
+import { FaqAccordion } from "@/components/marketing/faq-accordion";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
-import { ChevronDown, HelpCircle, Phone } from "lucide-react";
-import { SITE_CONFIG } from "@/config/site";
+
+export const metadata: Metadata = {
+  title: "FAQ | IHGC 2026",
+  description:
+    "Frequently asked questions about IHGC 2026 registration, fees, tickets, and Kwali Campground arrival.",
+};
 
 export default function FaqPage() {
-  const [openIndex, setOpenIndex] = useState<number | null>(0);
-
-  const faqs = [
-    {
-      q: "How much is the conference registration fee?",
-      a: "Registration is a flat rate of ₦5,000 for Nigeria participants, or $20 USD / €20 EUR / £20 GBP for international participants. There are no category differences; the same flat price applies to all participants.",
-    },
-    {
-      q: "Are accommodation and meals included in the registration fee?",
-      a: "No. Accommodation and meals are not included. Participants must arrange their own accommodation and food. The organizers have not provided lodging or meal details.",
-    },
-    {
-      q: "Can I register a whole group, family, or chapter/zone together?",
-      a: "Yes! You can choose 'Group Registration'. You can pay for all members in a single payment and either fill in their details immediately or share an invite link so members can claim their places themselves. The group order also receives an express group QR code for fast gate check-in.",
-    },
-    {
-      q: "Do I need an email address to register?",
-      a: "A valid email address is required so Paystack can send your payment receipt. Your phone number and unique reference code (HGC-XXXXXX) are also needed if you need to recover your ticket.",
-    },
-    {
-      q: "How do I receive my ticket and QR code?",
-      a: "After payment is confirmed, your ticket and QR code are available on screen. Keep that page or your reference code available. SMS delivery is also attempted; use the ticket recovery page if you need help.",
-    },
-    {
-      q: "What if money was deducted from my account but I didn't see my ticket?",
-      a: "Do not pay again immediately. Use the ticket recovery page with your reference code, phone number, or email. The system checks the payment provider and returns a generic response while any matching paid ticket is retried.",
-    },
-    {
-      q: "What is the refund and cancellation policy?",
-      a: "The interim refund and substitution policy is still a draft pending organizer review. Read the Terms & Refund Policy (Draft) page for the current draft.",
-    },
-    {
-      q: "When does the conference start and when does registration close?",
-      a: "The conference opens on Tuesday, 8 December 2026 at 4:00 PM WAT and runs through Friday, 11 December 2026. Online registration closes on 11 December 2026 at 23:59 WAT.",
-    },
-    {
-      q: "Will the check-in scanner work if network is down at Kwali Campground?",
-      a: "Yes. Our check-in scanner PWA is engineered offline-first with Ed25519 cryptographic signatures. Gate attendants can validate paid tickets and record attendance even without an active cellular network.",
-    },
-  ];
-
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="relative isolate min-h-screen bg-white pt-28 pb-20 sm:pt-36 sm:pb-28">
       <Header />
 
       <section className="bg-[#0E1020] text-white py-16 sm:py-20 text-center space-y-4">
@@ -134,4 +95,3 @@ export default function FaqPage() {
     </div>
   );
 }
-

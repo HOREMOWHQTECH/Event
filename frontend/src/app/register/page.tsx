@@ -9,6 +9,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Header } from "@/components/marketing/header";
 import { Countdown } from "@/components/ui/countdown";
@@ -19,7 +20,8 @@ import {
 } from "@/components/icons/social-icons";
 import {
   AlertCircle,
-  CalendarDays,
+  ArrowLeft,
+  ArrowRight,
   Check,
   ChevronDown,
   CircleQuestionMark,
@@ -37,6 +39,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { SITE_CONFIG } from "@/config/site";
 import {
   COUNTRIES,
   NIGERIA,
@@ -618,6 +621,7 @@ function Field({
   htmlFor,
   error,
   hint,
+  required,
   children,
 }: {
   label: string;
@@ -630,6 +634,7 @@ function Field({
     <div className="w-full space-y-2">
       <label htmlFor={htmlFor} className="block text-[13px] font-semibold text-[#0E1020]">
         {label}
+        {required && <span className="ml-0.5 text-rose-500">*</span>}
       </label>
       {children}
       {hint && !error && (
@@ -1063,6 +1068,24 @@ function RegistrationLayout({
   return (
     <div className="register-shell register-premium-bg flex min-h-screen flex-col">
       <Header />
+      <div className="flex flex-1 flex-col items-center px-4 pb-16 pt-28 sm:px-4 sm:pb-20 sm:pt-32">
+        <div className="flex w-full max-w-[520px] flex-col items-center">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <Image
+            src={SITE_CONFIG.logo.src}
+            alt={SITE_CONFIG.logo.alt}
+            width={SITE_CONFIG.logo.width}
+            height={SITE_CONFIG.logo.height}
+            className="h-12 w-auto"
+            priority
+          />
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#111827] sm:text-[28px]">
+            IHGC 2026
+          </h1>
+          <p className="mt-1 text-sm text-[#6B7280]">
+            International Holiness General Conference
+          </p>
+        </div>
 
       <main className="flex flex-1 flex-col items-center justify-start px-4 pb-10 pt-4 sm:pb-14 sm:pt-6 lg:px-10 lg:pb-16 lg:pt-10">
         <div className="flex w-full max-w-[700px] flex-col items-center">
@@ -1835,6 +1858,7 @@ export default function RegisterPage() {
         htmlFor="field-country"
         label={isGroup ? "Group country" : "Country of residence"}
         error={fieldErrors.country}
+        required
         hint={isGroup ? "Applied to every participant in this group." : undefined}
       >
         <SearchableSelect
@@ -1874,6 +1898,7 @@ export default function RegisterPage() {
               : "State / region (optional)"
         }
         error={fieldErrors.state}
+        required={isNigeria || requiresForeignState}
         hint={
           stateDisabled
             ? "Not required for returning attendees outside Nigeria."
@@ -1973,6 +1998,7 @@ export default function RegisterPage() {
           onClick={prevStep}
           className="py-2.5 pl-1 pr-2 text-[13px] font-semibold text-[#0E1020] transition hover:text-[#0E1020]"
         >
+          <ArrowLeft className="h-4 w-4" />
           Back
         </button>
       ) : (
@@ -1989,6 +2015,7 @@ export default function RegisterPage() {
         className="register-primary h-[44px] rounded-[10px] border px-5 text-[14px] font-semibold transition-colors"
       >
         {nextLabel}
+        <ArrowRight className="h-4 w-4" />
       </button>
     </div>
   );
@@ -2082,7 +2109,7 @@ export default function RegisterPage() {
             {isGroup ? (
               <div className="space-y-5 pt-2">
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <Field htmlFor="field-groupName" label="Chapter / zone name" error={fieldErrors.groupName}>
+                  <Field htmlFor="field-groupName" label="Chapter / zone name" error={fieldErrors.groupName} required>
                     <input
                       id="field-groupName"
                       type="text"
@@ -2101,6 +2128,7 @@ export default function RegisterPage() {
                     htmlFor="field-seats"
                     label="Number of participants"
                     error={fieldErrors.seats}
+                    required
                     hint="Everyone attending, children included."
                   >
                     <NumberField
@@ -2277,7 +2305,7 @@ export default function RegisterPage() {
                   </div>
                 </Field>
 
-                <Field htmlFor="field-firstTime" label="Attendance history" error={fieldErrors.firstTime}>
+                <Field htmlFor="field-firstTime" label="Attendance history" error={fieldErrors.firstTime} required>
                   <div id="field-firstTime" role="group" aria-label="First timer or invitee" className="flex flex-wrap gap-2">
                     {(["no", "yes"] as const).map((value) => (
                       <ChoiceButton
@@ -2319,7 +2347,7 @@ export default function RegisterPage() {
               {!isGroup && locationFields}
 
               <div className="sm:col-span-2">
-                <Field htmlFor="field-payerName" label="Full name" error={fieldErrors.payerName}>
+                <Field htmlFor="field-payerName" label="Full name" error={fieldErrors.payerName} required>
                   <div className="relative">
                     <input
                       id="field-payerName"
@@ -2375,7 +2403,7 @@ export default function RegisterPage() {
                 </div>
               </Field>
 
-              <Field htmlFor="field-payerEmail" label="Email address" error={fieldErrors.payerEmail}>
+              <Field htmlFor="field-payerEmail" label="Email address" error={fieldErrors.payerEmail} required>
                 <div className="relative">
                   <input
                     id="field-payerEmail"
@@ -2413,8 +2441,8 @@ export default function RegisterPage() {
                   description="A parent or guardian's details are needed."
                 />
                 {isMinor && (
-                  <div className="grid gap-5 rounded-[12px] border border-[#D1E5DE] bg-[#EEF4F1]/70 p-5 sm:grid-cols-2">
-                    <Field htmlFor="field-guardianName" label="Parent / guardian name" error={fieldErrors.guardianName}>
+                  <div className="grid gap-5 rounded-[12px] border border-[#d1d5db] bg-[#e8f5f2]/70 p-5 sm:grid-cols-2">
+                    <Field htmlFor="field-guardianName" label="Parent / guardian name" error={fieldErrors.guardianName} required>
                       <input
                         id="field-guardianName"
                         type="text"
@@ -2428,7 +2456,7 @@ export default function RegisterPage() {
                         className="h-[60px] w-full rounded-[12px] border border-[#D1D5DB] bg-white px-4 text-[16px] text-[#0E1020] outline-none transition placeholder:text-gray-400 focus:border-[#0E1020] focus:ring-2 focus:ring-[#0E1020]/20"
                       />
                     </Field>
-                    <Field htmlFor="field-guardianPhone" label="Parent / guardian phone" error={fieldErrors.guardianPhone}>
+                    <Field htmlFor="field-guardianPhone" label="Parent / guardian phone" error={fieldErrors.guardianPhone} required>
                       <input
                         id="field-guardianPhone"
                         type="tel"
@@ -2797,6 +2825,7 @@ export default function RegisterPage() {
                 onClick={prevStep}
                 className="py-2.5 pl-1 pr-2 text-[13px] font-semibold text-[#0E1020] transition hover:text-[#0E1020]"
               >
+                <ArrowLeft className="h-4 w-4" />
                 Back
               </button>
               <button

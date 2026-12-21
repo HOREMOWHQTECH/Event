@@ -1,10 +1,10 @@
 import Link from "next/link";
 import Image from "next/image";
-import { MessageCircle, Phone, ArrowUpRight } from "lucide-react";
-import { FacebookIcon, YoutubeIcon, XIcon } from "@/components/icons/social-icons";
-import { SITE_CONFIG } from "@/config/site";
+import { CONFERENCE_INFO, GALLERY_PHOTOS } from "@/data/conference";
 
 export function Footer() {
+  const marqueeItems = [...GALLERY_PHOTOS, ...GALLERY_PHOTOS];
+
   return (
     <footer
       data-scene="arrival"
@@ -18,21 +18,27 @@ export function Footer() {
           <div className="md:col-span-5 space-y-4">
             <div className="inline-block rounded-lg bg-white p-2.5 shadow-sm">
               <Image
-                src={SITE_CONFIG.logo.src}
-                alt={SITE_CONFIG.logo.alt}
-                width={130}
-                height={40}
-                className="h-7 w-auto object-contain"
-                style={{ width: "auto" }}
+                src={CONFERENCE_INFO.assets.logo}
+                alt="HOREMOW Official Logo"
+                width={48}
+                height={48}
+                className="h-12 w-12 rounded-full border border-[#e5e7eb] bg-white p-1 object-contain"
               />
-            </div>
-            <p className="text-sm text-gray-400 leading-relaxed max-w-sm pt-2">
-              Horemow is a non-denominational Christian ministry. IHGC 2026 will take place at Holiness Campground, Kwali, Abuja, from 8 to 11 December.
+              <div>
+                <p className="text-lg font-semibold text-[#111827]">
+                  {CONFERENCE_INFO.ministryName}
+                </p>
+                <p className="text-xs font-medium tracking-wide text-[#0e7a6e]">
+                  {CONFERENCE_INFO.title}
+                </p>
+              </div>
+            </Link>
+
+            <p className="max-w-md text-[15px] leading-relaxed text-[#4b5563]">
+              HOREMOW is a non-denominational Christian movement dedicated to reviving biblical
+              righteousness, inward and outward holiness, complete sanctification, and preparing
+              believers globally for the rapture.
             </p>
-            <div className="pt-2 text-xs text-gray-400">
-              <span className="font-semibold text-gray-300">Campground Location:</span> Behind FGC, Kwali, Abuja, Nigeria.
-            </div>
-          </div>
 
           <div className="md:col-span-3 space-y-4">
             <h4 className="text-sm font-bold uppercase tracking-wider text-white">
@@ -85,33 +91,12 @@ export function Footer() {
               </li>
               <li>
                 <a
-                  href={SITE_CONFIG.contact.phoneTel}
-                  className="inline-flex items-center gap-2.5 text-gray-400 hover:text-[#8EE3D6] transition-colors"
+                  href={CONFERENCE_INFO.contact.phoneTel}
+                  className="font-medium text-[#0e7a6e] hover:underline"
                 >
-                  <Phone className="w-4 h-4 text-[#8EE3D6]" />
-                  <span>{SITE_CONFIG.contact.phone}</span>
+                  {CONFERENCE_INFO.contact.phone}
                 </a>
-              </li>
-            </ul>
-
-            <div className="pt-4 border-t border-white/10">
-              <div className="text-xs font-semibold uppercase tracking-wider text-white mb-2">
-                Legal & Info
-              </div>
-              <div className="flex flex-col space-y-1.5 text-xs text-gray-400">
-                <Link href="/terms" className="hover:text-white transition-colors">
-                  Terms & Refund Policy (Draft)
-                </Link>
-                <Link href="/privacy" className="hover:text-white transition-colors">
-                  Privacy Notice (Draft)
-                </Link>
-                <Link href="/camp-info" className="hover:text-white transition-colors">
-                  Campground & Accommodation
-                </Link>
-                <Link href="/find-my-tickets" className="hover:text-white transition-colors">
-                  Find My Tickets
-                </Link>
-              </div>
+              </p>
             </div>
           </div>
 
@@ -155,18 +140,9 @@ export function Footer() {
               <div className="text-xs text-gray-300 leading-snug">
                 Register entire chapters/zones or groups with express check-in QR and leader dashboard.
               </div>
-              <Link
-                href="/register"
-                className="inline-flex items-center justify-center w-full py-2 rounded-full border border-white/40 text-xs font-semibold text-white hover:bg-white hover:text-[#0E1020] hover:border-white transition-colors"
-              >
-                Register Group
-              </Link>
             </div>
-
           </div>
-
         </div>
-      </div>
 
       <div className="w-full bg-[#171A2B] border-t border-white/5 py-4 px-6 text-center text-xs text-gray-400">
         <div className="max-w-[1240px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
