@@ -6,3 +6,4 @@ build/
 certificates/
 *.tsbuildinfo
 .vscode/settings.json
+.pnpm-store/
