@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
+import { Reveal, RevealGroup } from "@/components/motion/reveal";
 import { CONFERENCE_INFO } from "@/data/conference";
 
 export const metadata: Metadata = {
@@ -14,18 +15,21 @@ export default function TermsPage() {
       <Header />
       <div aria-hidden="true" className="bg-ticks pointer-events-none absolute inset-x-0 top-0 h-[420px] -z-10" />
       <div className="container-site space-y-10">
-        <div className="max-w-[780px] space-y-4">
+        <RevealGroup className="max-w-[780px] space-y-4" variant="up" stagger={100} delay={100}>
           <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
             Draft — organizer and legal review required
           </p>
           <h1 className="h-hero text-[#111827]">Terms &amp; Refund Policy</h1>
-        </div>
+        </RevealGroup>
 
+        <Reveal variant="fade" delay={80}>
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
           This is an interim draft, not a finalized policy. Confirm the TBD items and obtain legal
           review before registration launch.
         </div>
+        </Reveal>
 
+        <Reveal variant="up" delay={120}>
         <div className="max-w-[800px] space-y-8 text-sm text-[#4b5563] leading-relaxed">
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-[#111827]">Registration and event facts</h2>
@@ -81,6 +85,7 @@ export default function TermsPage() {
             </p>
           </section>
         </div>
+        </Reveal>
       </div>
       <Footer />
     </div>

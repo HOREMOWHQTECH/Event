@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { CONFERENCE_INFO, ABOUT_PILLARS } from "@/data/conference";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
+import { Reveal, RevealGroup } from "@/components/motion/reveal";
 import { SITE_CONFIG } from "@/config/site";
 
 export const metadata: Metadata = {
@@ -26,7 +27,7 @@ export default function AboutPage() {
       />
 
       <div className="container-site space-y-16">
-        <div className="max-w-[780px] space-y-4">
+        <RevealGroup className="max-w-[780px] space-y-4" variant="up" stagger={100} delay={100}>
           <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
             About the Ministry
           </p>
@@ -35,8 +36,9 @@ export default function AboutPage() {
             A non-denominational Christian movement dedicated to reviving biblical righteousness,
             inward and outward holiness, and preparing believers across all churches for the rapture.
           </p>
-        </div>
+        </RevealGroup>
 
+        <Reveal variant="clip">
         <div className="card bg-white overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-xs">
           <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 space-y-5">
             <p className="text-xs font-medium tracking-wide text-[#0e7a6e]">
@@ -76,8 +78,9 @@ export default function AboutPage() {
             </div>
           </div>
         </div>
+        </Reveal>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <RevealGroup className="grid grid-cols-1 gap-6 lg:grid-cols-2" variant="up" stagger={120}>
           <div className="card bg-ticks p-6 sm:p-10 space-y-4">
             <p className="text-xs font-medium tracking-wide text-[#0e7a6e]">
               Absolute Biblical Authority
@@ -93,17 +96,19 @@ export default function AboutPage() {
             <h2 className="h-card text-[#111827]">Inward &amp; Outward Holiness</h2>
             <p className="text-base leading-relaxed text-[#4b5563]">{about.mission}</p>
           </div>
-        </div>
+        </RevealGroup>
 
         <div className="space-y-6">
+          <Reveal variant="up">
           <div>
             <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
               Ministries &amp; Reach
             </p>
             <h2 className="h-section mt-2">Activities and Global Presence</h2>
           </div>
+          </Reveal>
 
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          <RevealGroup className="grid grid-cols-1 gap-6 md:grid-cols-3" variant="up" stagger={90} delay={80}>
             {ABOUT_PILLARS.map((p) => (
               <div key={p.index} className="card bg-white p-6 sm:p-8 space-y-4">
                 <span className="font-mono text-xs text-[#0e7a6e]">{p.index}.</span>
@@ -111,8 +116,9 @@ export default function AboutPage() {
                 <p className="text-sm leading-relaxed text-[#4b5563]">{p.description}</p>
               </div>
             ))}
-          </div>
+          </RevealGroup>
 
+          <Reveal variant="up" delay={100}>
           <div className="card bg-white p-6 sm:p-8 space-y-3">
             <h3 className="text-lg font-medium text-[#111827]">Literature &amp; Media Outreach</h3>
             <p className="text-sm leading-relaxed text-[#4b5563]">{about.activities}</p>
@@ -121,8 +127,10 @@ export default function AboutPage() {
               {about.globalReach}
             </p>
           </div>
+          </Reveal>
         </div>
 
+        <Reveal variant="clip">
         <div className="card overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-center">
           <div className="lg:col-span-6 p-6 sm:p-10 space-y-4">
             <p className="text-xs font-medium tracking-wide text-[#0e7a6e]">
@@ -155,6 +163,7 @@ export default function AboutPage() {
             />
           </div>
         </div>
+        </Reveal>
       </div>
       <Footer />
     </div>

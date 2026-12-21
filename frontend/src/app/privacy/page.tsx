@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
+import { Reveal, RevealGroup } from "@/components/motion/reveal";
 import { CONFERENCE_INFO } from "@/data/conference";
 
 export const metadata: Metadata = {
@@ -14,13 +15,14 @@ export default function PrivacyPage() {
       <Header />
       <div aria-hidden="true" className="bg-ticks pointer-events-none absolute inset-x-0 top-0 h-[420px] -z-10" />
       <div className="container-site space-y-10">
-        <div className="max-w-[780px] space-y-4">
+        <RevealGroup className="max-w-[780px] space-y-4" variant="up" stagger={100} delay={100}>
           <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
             Draft — legal review required
           </p>
           <h1 className="h-hero text-[#111827]">Privacy Notice</h1>
-        </div>
+        </RevealGroup>
 
+        <Reveal variant="up" delay={80}>
         <div className="max-w-[800px] space-y-8 text-sm text-[#4b5563] leading-relaxed">
           <section className="rounded-xl border border-amber-200 bg-amber-50 p-6">
             <h2 className="text-lg font-bold text-amber-950">
@@ -63,6 +65,7 @@ export default function PrivacyPage() {
             </p>
           </section>
         </div>
+        </Reveal>
       </div>
       <Footer />
     </div>

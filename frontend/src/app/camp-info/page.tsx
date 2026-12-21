@@ -5,6 +5,7 @@ import { Phone, MapPin } from "lucide-react";
 import { CONFERENCE_INFO } from "@/data/conference";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
+import { Reveal, RevealGroup } from "@/components/motion/reveal";
 
 export const metadata: Metadata = {
   title: "Camp Information | IHGC 2026",
@@ -18,7 +19,7 @@ export default function CampInfoPage() {
       <Header />
       <div aria-hidden="true" className="bg-ticks pointer-events-none absolute inset-x-0 top-0 h-[420px] -z-10" />
       <div className="container-site space-y-12">
-        <div className="max-w-[780px] space-y-4">
+        <RevealGroup className="max-w-[780px] space-y-4" variant="up" stagger={100} delay={100}>
           <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
             Campground &amp; Travel Advisory
           </p>
@@ -27,8 +28,9 @@ export default function CampInfoPage() {
             Essential venue directions and arrival guidance for participants travelling to Kwali,
             Abuja for IHGC 2026.
           </p>
-        </div>
+        </RevealGroup>
 
+        <Reveal variant="clip">
         <div className="card bg-white overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-xs">
           <div className="lg:col-span-6 p-6 sm:p-10 space-y-5">
             <div className="inline-flex items-center gap-2 text-xs font-medium text-[#0e7a6e]">
@@ -58,8 +60,9 @@ export default function CampInfoPage() {
             />
           </div>
         </div>
+        </Reveal>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <RevealGroup className="grid grid-cols-1 gap-6 md:grid-cols-3" variant="up" stagger={100} delay={80}>
           {[
             {
               num: "01",
@@ -83,8 +86,9 @@ export default function CampInfoPage() {
               <p className="text-sm leading-relaxed text-[#4b5563]">{c.body}</p>
             </div>
           ))}
-        </div>
+        </RevealGroup>
 
+        <Reveal variant="up" delay={100}>
         <div className="card p-6 sm:p-10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="h-card text-[#111827]">Conference Helpline</h2>
@@ -102,6 +106,7 @@ export default function CampInfoPage() {
             </Link>
           </div>
         </div>
+        </Reveal>
       </div>
       <Footer />
     </div>

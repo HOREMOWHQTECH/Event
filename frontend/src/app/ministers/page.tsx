@@ -4,6 +4,7 @@ import Image from "next/image";
 import { MINISTERS, CONFERENCE_INFO } from "@/data/conference";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
+import { Reveal, RevealGroup } from "@/components/motion/reveal";
 
 export const metadata: Metadata = {
   title: "Featured Ministers | IHGC 2026",
@@ -22,16 +23,16 @@ export default function MinistersPage() {
       />
 
       <div className="container-site space-y-12">
-        <div className="max-w-[740px] space-y-4">
+        <RevealGroup className="max-w-[740px] space-y-4" variant="up" stagger={100} delay={100}>
           <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">Servants of God</p>
           <h1 className="h-hero text-[#111827]">Featured Ministers</h1>
           <p className="text-base leading-relaxed text-[#4b5563] sm:text-lg">
             Pastor Paul Rika and Evang. Linda Paul Rika are the featured ministers named for
             International Holiness General Conference 2026.
           </p>
-        </div>
+        </RevealGroup>
 
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <RevealGroup className="grid grid-cols-1 gap-8 lg:grid-cols-2" variant="up" stagger={160} delay={80}>
           {MINISTERS.map((m) => (
             <article key={m.name} className="card bg-white overflow-hidden flex flex-col shadow-xs">
               <div className="relative aspect-[4/3] overflow-hidden bg-[#f3f4f6]">
@@ -79,8 +80,9 @@ export default function MinistersPage() {
               </div>
             </article>
           ))}
-        </div>
+        </RevealGroup>
 
+        <Reveal variant="up" delay={100}>
         <div className="card p-6 sm:p-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="h-card text-[#111827]">Join us at Holiness Campground, Kwali</h2>
@@ -92,6 +94,7 @@ export default function MinistersPage() {
             Register Now
           </Link>
         </div>
+        </Reveal>
       </div>
       <Footer />
     </div>

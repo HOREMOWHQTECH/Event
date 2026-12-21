@@ -5,6 +5,7 @@ import { Download, Calendar, MapPin, Ticket, ArrowRight } from "lucide-react";
 import { CONFERENCE_INFO } from "@/data/conference";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
+import { Reveal, RevealGroup } from "@/components/motion/reveal";
 
 export const metadata: Metadata = {
   title: "IHC26 Conference Overview | IHGC 2026",
@@ -23,7 +24,7 @@ export default function ConferencePage() {
       />
 
       <div className="container-site space-y-12">
-        <div className="max-w-[780px] space-y-4">
+        <RevealGroup className="max-w-[780px] space-y-4" variant="up" stagger={100} delay={100}>
           <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
             Conference Facts · IHC26
           </p>
@@ -31,9 +32,9 @@ export default function ConferencePage() {
           <p className="text-lg text-[#0e7a6e] font-medium">
             Theme: “{CONFERENCE_INFO.themeTitleCase}”
           </p>
-        </div>
+        </RevealGroup>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <RevealGroup className="grid grid-cols-1 gap-6 md:grid-cols-3" variant="up" stagger={110} delay={80}>
           <div className="card bg-white p-6 sm:p-8 space-y-3">
             <Calendar className="h-5 w-5 text-[#0e7a6e]" />
             <h2 className="text-lg font-medium text-[#111827]">Dates &amp; Opening</h2>
@@ -54,8 +55,9 @@ export default function ConferencePage() {
             <p className="text-base text-[#0e7a6e] font-medium">₦5,000 / $20 / €20 / £20</p>
             <p className="text-sm text-[#4b5563]">Flat rate for every participant</p>
           </div>
-        </div>
+        </RevealGroup>
 
+        <Reveal variant="clip">
         <div className="card relative isolate grid overflow-hidden lg:grid-cols-[1fr_1fr] lg:items-center">
           <div
             aria-hidden="true"
@@ -92,7 +94,9 @@ export default function ConferencePage() {
             />
           </div>
         </div>
+        </Reveal>
 
+        <Reveal variant="up" delay={100}>
         <div className="card p-6 sm:p-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-2xl space-y-2">
             <p className="text-xs font-medium tracking-wide text-[#0e7a6e]">
@@ -117,6 +121,7 @@ export default function ConferencePage() {
             </Link>
           </div>
         </div>
+        </Reveal>
       </div>
       <Footer />
     </div>

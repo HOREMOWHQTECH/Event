@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
+import { Reveal } from "@/components/motion/reveal";
 import {
   AlertCircle,
   ArrowLeft,
@@ -706,7 +707,7 @@ function RegistrationLayout({
     <div className="flex min-h-screen flex-col bg-[#f4f5f7]">
       <Header />
       <div className="flex flex-1 flex-col items-center px-4 pb-16 pt-28 sm:px-4 sm:pb-20 sm:pt-32">
-        <div className="flex w-full max-w-[520px] flex-col items-center">
+        <Reveal className="flex w-full max-w-[520px] flex-col items-center" variant="up" delay={100}>
         <div className="mb-6 flex flex-col items-center text-center">
           <Image
             src={SITE_CONFIG.logo.src}
@@ -734,7 +735,7 @@ function RegistrationLayout({
             {hintBelowCard}
           </div>
         )}
-        </div>
+        </Reveal>
       </div>
       <Footer />
     </div>

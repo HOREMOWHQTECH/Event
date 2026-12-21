@@ -3,6 +3,7 @@ import { Onest, JetBrains_Mono } from "next/font/google";
 import "@/styles/globals.css";
 import { SITE_CONFIG } from "@/config/site";
 import { InstallPromptGate } from "@/components/ui/install-prompt-gate";
+import { MotionRoot } from "@/components/motion/motion-root";
 
 const onest = Onest({
   subsets: ["latin"],
@@ -58,6 +59,12 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${onest.variable} ${jetbrainsMono.variable}`}>
       <body className="min-h-screen bg-white text-[#4b5563] antialiased selection:bg-[#0e7a6e] selection:text-white">
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "document.documentElement.classList.add('js')",
+          }}
+        />
+        <MotionRoot />
         <InstallPromptGate />
         {children}
       </body>

@@ -1729,3 +1729,120 @@ html.perf-full .image-frame:hover .photo-veil {
   }
 }
 
+
+/* ==========================================================================
+   Global motion system — scroll reveals, staggers, Lenis smooth scroll.
+   Hidden states only apply under html.js (set pre-paint), so no-JS and
+   pre-hydration content stays fully visible.
+   ========================================================================== */
+
+:root {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --mv-duration: 820ms;
+  --mv-distance: 30px;
+}
+
+/* Lenis smooth-scroll requirements */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+.lenis.lenis-scrolling iframe {
+  pointer-events: none;
+}
+
+/* Single-element reveal */
+html.js .mv {
+  opacity: 0;
+  transition:
+    opacity var(--mv-duration) var(--ease-out-expo),
+    transform var(--mv-duration) var(--ease-out-expo),
+    clip-path var(--mv-duration) var(--ease-out-expo);
+  will-change: opacity, transform;
+}
+
+html.js .mv--up {
+  transform: translate3d(0, var(--mv-distance), 0);
+}
+html.js .mv--left {
+  transform: translate3d(calc(var(--mv-distance) * -1), 0, 0);
+}
+html.js .mv--right {
+  transform: translate3d(var(--mv-distance), 0, 0);
+}
+html.js .mv--scale {
+  transform: scale(0.96);
+}
+html.js .mv--clip {
+  clip-path: inset(0 0 100% 0);
+  transform: translate3d(0, 18px, 0);
+}
+
+html.js .mv.is-in {
+  opacity: 1;
+  transform: none;
+  clip-path: inset(0 0 0 0);
+}
+
+/* Staggered group reveal: children cascade with symmetric delays */
+html.js .mv-group > * {
+  opacity: 0;
+  transition:
+    opacity var(--mv-duration) var(--ease-out-expo),
+    transform var(--mv-duration) var(--ease-out-expo),
+    clip-path var(--mv-duration) var(--ease-out-expo);
+  will-change: opacity, transform;
+}
+
+html.js .mv-group--up > * {
+  transform: translate3d(0, var(--mv-distance), 0);
+}
+html.js .mv-group--left > * {
+  transform: translate3d(calc(var(--mv-distance) * -1), 0, 0);
+}
+html.js .mv-group--right > * {
+  transform: translate3d(var(--mv-distance), 0, 0);
+}
+html.js .mv-group--scale > * {
+  transform: scale(0.96);
+}
+html.js .mv-group--clip > * {
+  clip-path: inset(0 0 100% 0);
+  transform: translate3d(0, 18px, 0);
+}
+
+html.js .mv-group.is-in > * {
+  opacity: 1;
+  transform: none;
+  clip-path: inset(0 0 0 0);
+}
+
+/* Always-visible fallback tier: keep content readable, skip choreography */
+html.perf-static .mv,
+html.perf-static .mv-group > * {
+  opacity: 1 !important;
+  transform: none !important;
+  clip-path: none !important;
+  transition: none !important;
+  will-change: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js .mv,
+  html.js .mv-group > * {
+    opacity: 1;
+    transform: none;
+    clip-path: none;
+    transition: none;
+    will-change: auto;
+  }
+}

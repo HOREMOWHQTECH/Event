@@ -26,6 +26,7 @@ import { FaqAccordion } from "@/components/marketing/faq-accordion";
 import { CountdownClock } from "@/components/marketing/countdown-clock";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
+import { Reveal, RevealGroup } from "@/components/motion/reveal";
 import { LandingSettingsProvider, useLandingSettings } from "@/components/marketing/landing-settings";
 import { SITE_CONFIG } from "@/config/site";
 
@@ -84,7 +85,12 @@ function HomeContent() {
           <div className="flare h-full" />
         </div>
 
-        <div className="container-site relative z-10 text-center">
+        <RevealGroup
+          className="container-site relative z-10 text-center"
+          variant="up"
+          stagger={110}
+          delay={120}
+        >
           <p className="text-[13px] font-medium tracking-wide text-[#0e7a6e] sm:text-base">
             {CONFERENCE_INFO.dates} · {CONFERENCE_INFO.venueShort}
           </p>
@@ -115,7 +121,7 @@ function HomeContent() {
               EXPLORE THE CONFERENCE
             </a>
           </div>
-        </div>
+        </RevealGroup>
       </section>
 
       {/* C. CONFERENCE INTRODUCTION */}
@@ -127,7 +133,7 @@ function HomeContent() {
 
         <div className="container-site">
           <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
-            <div className="lg:col-span-5 space-y-6">
+            <Reveal className="lg:col-span-5 space-y-6" variant="up">
               <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
                 December 8–11, 2026 · Abuja, Nigeria
               </p>
@@ -166,10 +172,15 @@ function HomeContent() {
                   <ArrowRight className="h-4 w-4 text-[#0e7a6e]" />
                 </Link>
               </div>
-            </div>
+            </Reveal>
 
             {/* Symmetrical 4-Photo Editorial Grid — equal card dimensions & spacing */}
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 auto-rows-fr gap-5">
+            <RevealGroup
+              className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 auto-rows-fr gap-5"
+              variant="up"
+              stagger={90}
+              delay={140}
+            >
               {[
                 {
                   photo: GALLERY_PHOTOS[1],
@@ -214,7 +225,7 @@ function HomeContent() {
                   </figcaption>
                 </figure>
               ))}
-            </div>
+            </RevealGroup>
           </div>
         </div>
       </section>
@@ -222,7 +233,7 @@ function HomeContent() {
       {/* D. FEATURED MINISTERS */}
       <section className="section">
         <div className="container-site flex flex-col gap-12 lg:flex-row lg:items-center lg:justify-between lg:gap-16">
-          <div className="lg:max-w-[460px] space-y-5">
+          <Reveal className="lg:max-w-[460px] space-y-5" variant="up">
             <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
               Servants of God
             </p>
@@ -254,9 +265,14 @@ function HomeContent() {
                 Official Channels
               </a>
             </div>
-          </div>
+          </Reveal>
 
-          <div className="card grid w-full grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:w-[600px]">
+          <RevealGroup
+            className="card grid w-full grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:w-[600px]"
+            variant="scale"
+            stagger={120}
+            delay={120}
+          >
             {MINISTERS.map((minister) => (
               <figure
                 key={minister.name}
@@ -280,7 +296,7 @@ function HomeContent() {
                 </figcaption>
               </figure>
             ))}
-          </div>
+          </RevealGroup>
         </div>
       </section>
 
@@ -288,9 +304,10 @@ function HomeContent() {
       <section className="section">
         <div className="container-site space-y-6">
           {/* Primary Conference Info Card with subtle gray ticks motion texture */}
+          <Reveal variant="clip">
           <div className="card warm-corner bg-ticks relative overflow-hidden p-6 sm:p-10 lg:p-14">
             <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-              <div className="lg:col-span-5 space-y-5">
+              <Reveal className="lg:col-span-5 space-y-5" variant="up" delay={100}>
                 <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
                   Essential Conference Information
                 </p>
@@ -348,10 +365,10 @@ function HomeContent() {
                     Full Programme
                   </Link>
                 </div>
-              </div>
+              </Reveal>
 
               {/* Interactive 4-Day Programme Preview */}
-              <div className="lg:col-span-7 rounded-2xl border border-[#e5e7eb] bg-white p-5 sm:p-7 shadow-xs">
+              <Reveal className="lg:col-span-7 rounded-2xl border border-[#e5e7eb] bg-white p-5 sm:p-7 shadow-xs" variant="up" delay={180}>
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-[#e5e7eb] pb-4">
                   <div>
                     <h3 className="h-card text-[#111827]">Daily Programme Schedule</h3>
@@ -411,12 +428,13 @@ function HomeContent() {
                     ))}
                   </ul>
                 </div>
-              </div>
+              </Reveal>
             </div>
           </div>
+          </Reveal>
 
           {/* 2-Card Asymmetric Split (40% / 60%) */}
-          <div className="flex flex-col gap-6 lg:flex-row">
+          <RevealGroup className="flex flex-col gap-6 lg:flex-row" variant="up" stagger={130} delay={80}>
             {/* Left 40% Card */}
             <div className="card flex flex-col justify-between p-6 sm:p-10 lg:w-[42%]">
               <div className="space-y-4">
@@ -483,14 +501,14 @@ function HomeContent() {
                 <div className="absolute inset-0 bg-gradient-to-t from-[#f4f5f7]/60 via-transparent to-transparent sm:bg-gradient-to-r sm:from-[#f4f5f7] sm:via-transparent" />
               </div>
             </div>
-          </div>
+          </RevealGroup>
         </div>
       </section>
 
       {/* F. ABOUT HOREMOW */}
       <section className="section">
         <div className="container-site">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+          <RevealGroup className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10" variant="up" stagger={110}>
             <div className="lg:max-w-[500px]">
               <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
                 About the Ministry
@@ -506,11 +524,11 @@ function HomeContent() {
                 righteousness, holiness, and rapture readiness across denominations.
               </p>
             </div>
-          </div>
+          </RevealGroup>
 
           <div className="mt-10 flex flex-col gap-6 lg:mt-14">
-            <div className="flex flex-col gap-6 lg:flex-row">
-              <div className="card bg-ticks flex flex-col justify-between gap-10 p-6 sm:p-10 lg:w-[36%]">
+            <RevealGroup className="flex flex-col gap-6 lg:flex-row" variant="up" stagger={130}>
+            <div className="card bg-ticks flex flex-col justify-between gap-10 p-6 sm:p-10 lg:w-[36%]">
                 <span className="text-xs font-medium tracking-wide text-[#0e7a6e]">
                   Founded 2009 · Inaugurated 2010
                 </span>
@@ -550,9 +568,9 @@ function HomeContent() {
                   <div className="absolute inset-0 bg-gradient-to-t from-[#f9fafb] via-transparent to-transparent lg:bg-gradient-to-r lg:from-[#f9fafb] lg:via-transparent" />
                 </div>
               </div>
-            </div>
+            </RevealGroup>
 
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            <RevealGroup className="grid grid-cols-1 gap-6 md:grid-cols-3" variant="up" stagger={100} delay={100}>
               {ABOUT_PILLARS.map((pillar) => (
                 <div
                   key={pillar.index}
@@ -567,9 +585,9 @@ function HomeContent() {
                   </div>
                 </div>
               ))}
-            </div>
+            </RevealGroup>
 
-            <div className="flex flex-wrap items-center gap-4 pt-2">
+            <Reveal className="flex flex-wrap items-center gap-4 pt-2" variant="fade" delay={150}>
               <Link href="/about" className="btn btn-outline">
                 Discover Our Story
               </Link>
@@ -580,17 +598,18 @@ function HomeContent() {
                 <span>Contact Conference Office</span>
                 <ArrowRight className="h-4 w-4 text-[#0e7a6e]" />
               </Link>
-            </div>
+            </Reveal>
           </div>
         </div>
       </section>
 
       {/* G. CONFERENCE GALLERY */}
-      <GallerySection />
+      <Reveal><GallerySection /></Reveal>
 
       {/* H. OFFICIAL CONFERENCE FLYER */}
       <section className="section">
         <div className="container-site">
+          <Reveal variant="clip">
           <div className="card relative isolate grid overflow-hidden lg:grid-cols-[1fr_1fr] lg:items-center">
             <div
               aria-hidden="true"
@@ -652,15 +671,16 @@ function HomeContent() {
               </button>
             </div>
           </div>
+          </Reveal>
         </div>
       </section>
 
       {/* I. FREQUENTLY ASKED QUESTIONS */}
-      <FaqAccordion />
+      <Reveal><FaqAccordion /></Reveal>
 
       {/* COUNTDOWN — existing flip-clock + 3D dial design */}
       <section className="section pb-16 sm:pb-24">
-        <div className="container-site text-center">
+        <Reveal className="container-site text-center" variant="up">
           <h2 className="h-section mx-auto max-w-[680px]">
             {eventName}
           </h2>
@@ -685,7 +705,7 @@ function HomeContent() {
               See the Programme
             </Link>
           </div>
-        </div>
+        </Reveal>
       </section>
 
       {/* Flyer Lightbox Modal */}

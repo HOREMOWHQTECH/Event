@@ -7,6 +7,7 @@ import { Download, Calendar, Clock, MapPin, X } from "lucide-react";
 import { CONFERENCE_INFO, PROGRAMME_DAYS } from "@/data/conference";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
+import { Reveal, RevealGroup } from "@/components/motion/reveal";
 
 export default function ProgrammePage() {
   const [activeDay, setActiveDay] = useState(PROGRAMME_DAYS[0].date);
@@ -25,7 +26,7 @@ export default function ProgrammePage() {
       />
 
       <div className="container-site space-y-12">
-        <div className="max-w-[780px] space-y-4">
+        <RevealGroup className="max-w-[780px] space-y-4" variant="up" stagger={100} delay={100}>
           <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">
             Conference Programme &amp; Schedule
           </p>
@@ -34,9 +35,10 @@ export default function ProgrammePage() {
             Four days of expository biblical teaching, spiritual warfare, inward and outward
             holiness, and revival gatherings.
           </p>
-        </div>
+        </RevealGroup>
 
         {/* Timetable poster preview */}
+        <Reveal variant="clip">
         <div className="card bg-white overflow-hidden grid grid-cols-1 lg:grid-cols-12">
           <div className="lg:col-span-5 p-6 sm:p-10 space-y-5">
             <p className="text-xs font-medium tracking-wide text-[#0e7a6e]">
@@ -75,8 +77,10 @@ export default function ProgrammePage() {
             />
           </div>
         </div>
+        </Reveal>
 
         {/* Day tabs + sessions */}
+        <Reveal variant="up">
         <div className="card bg-white p-6 sm:p-10 space-y-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-[#e5e7eb] pb-5">
             <div>
@@ -136,7 +140,9 @@ export default function ProgrammePage() {
             </ul>
           </div>
         </div>
+        </Reveal>
 
+        <Reveal variant="up" delay={100}>
         <div className="card p-6 sm:p-10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="h-card text-[#111827]">Ready to attend IHGC 2026?</h2>
@@ -148,6 +154,7 @@ export default function ProgrammePage() {
             Register Now
           </Link>
         </div>
+        </Reveal>
       </div>
 
       {/* Poster modal */}

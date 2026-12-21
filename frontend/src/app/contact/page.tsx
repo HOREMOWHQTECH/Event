@@ -4,6 +4,7 @@ import { Phone, MessageCircle, MapPin, ArrowRight } from "lucide-react";
 import { CONFERENCE_INFO } from "@/data/conference";
 import { Header } from "@/components/marketing/header";
 import { Footer } from "@/components/marketing/footer";
+import { Reveal, RevealGroup } from "@/components/motion/reveal";
 
 export const metadata: Metadata = {
   title: "Contact | IHGC 2026",
@@ -17,15 +18,15 @@ export default function ContactPage() {
       <Header />
       <div aria-hidden="true" className="bg-ticks pointer-events-none absolute inset-x-0 top-0 h-[420px] -z-10" />
       <div className="container-site space-y-12">
-        <div className="max-w-[740px] space-y-4">
+        <RevealGroup className="max-w-[740px] space-y-4" variant="up" stagger={100} delay={100}>
           <p className="text-sm font-medium tracking-wide text-[#0e7a6e]">Get In Touch</p>
           <h1 className="h-hero text-[#111827]">Contact the Conference</h1>
           <p className="text-base leading-relaxed text-[#4b5563] sm:text-lg">
             Have an inquiry regarding registration, arrival at Kwali Campground, or group bookings?
           </p>
-        </div>
+        </RevealGroup>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <RevealGroup className="grid grid-cols-1 gap-6 md:grid-cols-3" variant="up" stagger={110} delay={80}>
           <div className="card bg-white p-6 sm:p-8 flex flex-col justify-between space-y-6">
             <div>
               <Phone className="h-5 w-5 text-[#0e7a6e]" />
@@ -76,8 +77,9 @@ export default function ContactPage() {
               <ArrowRight className="h-4 w-4 text-[#0e7a6e]" />
             </Link>
           </div>
-        </div>
+        </RevealGroup>
 
+        <Reveal variant="clip">
         <div className="card overflow-hidden bg-white">
           <div className="border-b border-[#e5e7eb] p-6 sm:p-8">
             <p className="text-xs font-medium tracking-wide text-[#0e7a6e]">
@@ -100,6 +102,7 @@ export default function ContactPage() {
             />
           </div>
         </div>
+        </Reveal>
       </div>
       <Footer />
     </div>
