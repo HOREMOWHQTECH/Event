@@ -5,10 +5,6 @@ import { Header } from "@/components/marketing/header";
 import { TicketLookup } from "@/components/marketing/ticket-lookup";
 import { CONFERENCE_INFO } from "@/data/conference";
 
-/**
- * Shared ticket-desk page body. Next.js and the SPA both render this so the
- * standalone lookup stays identical in either deployment.
- */
 export function FindMyTicketsPage() {
   return (
     <div className="relative isolate min-h-screen bg-white">

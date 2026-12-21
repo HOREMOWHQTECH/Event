@@ -9,9 +9,6 @@ import {
   PAYMENT_STATUSES,
 } from '../constants/enums.ts';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ORDER
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface OrderDoc extends mongoose.Document {
   reference: string;
@@ -55,7 +52,7 @@ const orderSchema = new mongoose.Schema<OrderDoc>(
     reference: {
       type: String,
       required: true,
-      maxlength: 16,
+      maxlength: 100,
       unique: true,
       trim: true,
     },
@@ -141,7 +138,6 @@ const orderSchema = new mongoose.Schema<OrderDoc>(
       required: true,
       default: 'not_sure',
     },
-    // Individual KPI data.
     gender: {
       type: String,
       enum: GENDERS,
@@ -155,7 +151,7 @@ const orderSchema = new mongoose.Schema<OrderDoc>(
       type: Boolean,
       default: false,
     },
-    // Group KPI data. Counts cover every paid participant, including children.
+    // Group counts include every paid participant, including children.
     genderCounts: {
       male: { type: Number, min: 0, default: 0 },
       female: { type: Number, min: 0, default: 0 },
@@ -202,9 +198,6 @@ const orderSchema = new mongoose.Schema<OrderDoc>(
   { collection: 'orders', timestamps: true },
 );
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PAYMENT
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface PaymentDoc extends mongoose.Document {
   orderId: mongoose.Types.ObjectId;
@@ -292,9 +285,6 @@ const paymentSchema = new mongoose.Schema<PaymentDoc>(
   { collection: 'payments', timestamps: true },
 );
 
-// ─────────────────────────────────────────────────────────────────────────────
-// INDEXES
-// ─────────────────────────────────────────────────────────────────────────────
 
 orderSchema.index({ status: 1, paidAt: -1 });
 orderSchema.index({ status: 1, expiresAt: 1 });
@@ -309,9 +299,40 @@ paymentSchema.index({ provider: 1, providerRef: 1 }, { unique: true, sparse: tru
 paymentSchema.index({ provider: 1, webhookEventId: 1 }, { unique: true, sparse: true });
 paymentSchema.index({ provider: 1, status: 1 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// EXPORTS
-// ─────────────────────────────────────────────────────────────────────────────
+
+export interface PendingCheckoutDoc extends mongoose.Document {
+  reference: string;
+  idempotencyKey: string;
+  provider: (typeof PAYMENT_PROVIDERS)[number];
+  providerRef: string | null;
+  checkoutUrl?: string | null;
+  currency: (typeof CURRENCIES)[number];
+  totalMinor: number;
+  status: 'pending' | 'paid' | 'failed';
+  payload: unknown;
+  expiresAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const pendingCheckoutSchema = new mongoose.Schema<PendingCheckoutDoc>(
+  {
+    reference: { type: String, required: true, maxlength: 100, unique: true, trim: true },
+    idempotencyKey: { type: String, required: true, maxlength: 128, unique: true, trim: true },
+    provider: { type: String, enum: PAYMENT_PROVIDERS, required: true },
+    providerRef: { type: String, maxlength: 255, trim: true, default: null },
+    checkoutUrl: { type: String, maxlength: 2048, trim: true, default: null },
+    currency: { type: String, enum: CURRENCIES, required: true },
+    totalMinor: { type: Number, required: true, min: 0 },
+    status: { type: String, enum: ['pending', 'paid', 'failed'], required: true, default: 'pending' },
+    payload: { type: mongoose.Schema.Types.Mixed, required: true },
+    expiresAt: { type: Date, default: null },
+  },
+  { collection: 'pending_checkouts', timestamps: true }
+);
+
+pendingCheckoutSchema.index({ status: 1, updatedAt: -1 });
+pendingCheckoutSchema.index({ provider: 1, providerRef: 1 });
 
 export const Order =
   (mongoose.models.Order as mongoose.Model<OrderDoc>) ||
@@ -320,3 +341,7 @@ export const Order =
 export const Payment =
   (mongoose.models.Payment as mongoose.Model<PaymentDoc>) ||
   mongoose.model<PaymentDoc>('Payment', paymentSchema);
+
+export const PendingCheckout =
+  (mongoose.models.PendingCheckout as mongoose.Model<PendingCheckoutDoc>) ||
+  mongoose.model<PendingCheckoutDoc>('PendingCheckout', pendingCheckoutSchema);

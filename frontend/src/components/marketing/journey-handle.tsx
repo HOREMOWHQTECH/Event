@@ -25,14 +25,6 @@ type DragState = {
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 const degrees = (value: number) => `${Math.round(value * 45)}°`;
 
-/**
- * Small edge grip that lets the visitor orbit the WebGL journey filament.
- *
- * It never renders scroll state: progress is written straight to the HUD DOM,
- * and the yaw/pitch live in journeyControls so LandingDepth can read them once
- * per frame. The optional progress provider keeps this usable in the SPA,
- * where no LandingProgressProvider is mounted.
- */
 export function JourneyHandle() {
   const progressApi = useOptionalLandingProgress();
 
@@ -45,15 +37,27 @@ export function JourneyHandle() {
 
   useEffect(() => {
     // The grip only controls the WebGL filament. On low-power tiers CSS hides
-    // it and the flat trace handles progress instead.
+    // it and the static backdrop carries the scene instead.
     if (!getLandingPerformance().journeyWebgl) return;
 
+    let lastProgress = "";
+    let lastLabel = "";
+    let lastScene = "";
+
     const apply = (snapshot: LandingProgressSnapshot) => {
-      if (meterRef.current) {
-        meterRef.current.style.transform = `scaleX(${snapshot.progress.toFixed(5)})`;
+      const progress = snapshot.progress.toFixed(5);
+      if (meterRef.current && progress !== lastProgress) {
+        meterRef.current.style.transform = `scaleX(${progress})`;
+        lastProgress = progress;
       }
-      if (labelRef.current) labelRef.current.textContent = snapshot.activeLabel;
-      if (sceneRef.current) sceneRef.current.textContent = snapshot.activeScene;
+      if (labelRef.current && snapshot.activeLabel !== lastLabel) {
+        labelRef.current.textContent = snapshot.activeLabel;
+        lastLabel = snapshot.activeLabel;
+      }
+      if (sceneRef.current && snapshot.activeScene !== lastScene) {
+        sceneRef.current.textContent = snapshot.activeScene;
+        lastScene = snapshot.activeScene;
+      }
     };
 
     if (progressApi) return progressApi.subscribe(apply);

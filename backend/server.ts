@@ -4,12 +4,13 @@ import mongoose from "mongoose";
 import cors from "cors";
 import dotenv from "dotenv";
 
-// routes
 import participantRoutes from "./routes/participants.ts";
 import authRoutes from "./routes/auth.ts";
 import scanRoutes from "./routes/scans.ts";
 import settingsRoutes from "./routes/settings.ts";
 import resourceRoutes from "./routes/resources.ts";
+import countryRoutes from "./routes/countries.ts";
+import flagRoutes from "./routes/flags.ts";
 import adminRoutes from "./routes/admin.ts";
 import {
   ipFirewall,
@@ -64,7 +65,16 @@ app.use(cors({
   allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
 }));
 
-app.use(express.json({ limit: "1mb" }));
+app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+  if (err?.type === "entity.too.large") return res.status(413).json({ error: "Request too large" });
+  if (err instanceof SyntaxError) return res.status(400).json({ error: "Invalid JSON body" });
+  next(err);
+});
+
+app.use(express.json({
+  limit: "1mb",
+  verify: (req: any, _res, buf) => { req.rawBody = buf; },
+}));
 
 app.get("/health", (_req: Request, res: Response) => {
   res.json({
@@ -73,11 +83,6 @@ app.get("/health", (_req: Request, res: Response) => {
   });
 });
 
-
-
-// ─────────────────────────────────────────────────────────────────────────────
-// RATE LIMITS — SENSITIVE ENDPOINTS
-// ─────────────────────────────────────────────────────────────────────────────
 
 app.use(
   "/api",
@@ -171,18 +176,16 @@ app.use(
   })
 );
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MOUNT ROUTES
-// ─────────────────────────────────────────────────────────────────────────────
 
 app.use("/api", participantRoutes);
 app.use("/api", authRoutes);
 app.use("/api", scanRoutes);
 app.use("/api", settingsRoutes);
 app.use("/api", resourceRoutes);
+app.use("/api", countryRoutes);
+app.use("/api", flagRoutes);
 app.use("/api", adminRoutes);
 
-// 404 handler
 app.use((_req: Request, res: Response) => {
   res.status(404).json({ error: "Not found" });
 });
@@ -193,9 +196,6 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: "Internal server error" });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// STARTUP
-// ─────────────────────────────────────────────────────────────────────────────
 
 async function start() {
   await mongoose.connect(MONGODB_URI as string);

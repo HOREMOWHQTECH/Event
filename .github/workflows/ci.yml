@@ -41,4 +41,3 @@ jobs:
       - name: Production dependency audit
         working-directory: frontend
         run: pnpm audit --prod --audit-level high
-

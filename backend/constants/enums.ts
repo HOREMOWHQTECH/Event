@@ -1,11 +1,5 @@
-// constants/enums.ts
 //
-// Single source of truth for all enum-like string values.
-// Imported by Mongoose models, validators, routes and services.
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ORDER
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const ORDER_STATUSES = [
   'draft',
@@ -19,9 +13,6 @@ export const ORDER_STATUSES = [
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PAYMENT
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const PAYMENT_STATUSES = [
   'initiated',
@@ -47,42 +38,61 @@ export const FEE_POLICIES = [
 
 export type FeePolicy = (typeof FEE_POLICIES)[number];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CURRENCY
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const CURRENCIES = [
   'NGN',
   'USD',
   'EUR',
   'GBP',
+  'EGP',
+  'GHS',
+  'GNF',
+  'KES',
+  'MAD',
+  'MWK',
+  'RWF',
+  'SLL',
+  'STD',
+  'TZS',
+  'UGX',
+  'XAF',
+  'XOF',
+  'ZAR',
+  'ZMW',
 ] as const;
 
 export type Currency = (typeof CURRENCIES)[number];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CURRENCY → PROVIDER ROUTING
-//
-// Single source of truth for which payment provider handles which currency.
-//   - NGN            → Paystack
-//   - USD / EUR / GBP → Flutterwave (all "other" currencies)
+// NGN routes to Paystack; USD and all other currencies route to Flutterwave.
+// Flutterwave accepts the listed African currencies for card payments.
+// Minor units live in constants/currency-rates.ts.
 //
 // Using `satisfies Record<Currency, PaymentProvider>` means adding a new
 // currency to CURRENCIES will fail type-checking until a mapping is added.
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const CURRENCY_PROVIDER_MAP = {
   NGN: 'paystack',
   USD: 'flutterwave',
   EUR: 'flutterwave',
   GBP: 'flutterwave',
+  EGP: 'flutterwave',
+  GHS: 'flutterwave',
+  GNF: 'flutterwave',
+  KES: 'flutterwave',
+  MAD: 'flutterwave',
+  MWK: 'flutterwave',
+  RWF: 'flutterwave',
+  SLL: 'flutterwave',
+  STD: 'flutterwave',
+  TZS: 'flutterwave',
+  UGX: 'flutterwave',
+  XAF: 'flutterwave',
+  XOF: 'flutterwave',
+  ZAR: 'flutterwave',
+  ZMW: 'flutterwave',
 } as const satisfies Record<Currency, PaymentProvider>;
 
-/**
- * Returns the payment provider that must be used for a given currency.
- * Throws if the currency is not in CURRENCIES (defensive against bad input
- * from untrusted sources such as request bodies).
- */
+/** Throws on unsupported currencies, including untrusted request input. */
 export function providerForCurrency(currency: string): PaymentProvider {
   if (!(currency in CURRENCY_PROVIDER_MAP)) {
     throw new Error(`Unsupported currency: ${currency}`);
@@ -90,10 +100,7 @@ export function providerForCurrency(currency: string): PaymentProvider {
   return CURRENCY_PROVIDER_MAP[currency as Currency];
 }
 
-/**
- * True if the given provider is the correct one for the given currency.
- * Useful for guarding payment-initiation payloads.
- */
+/** Guards payment-initiation payloads. */
 export function isProviderValidForCurrency(
   provider: string,
   currency: string,
@@ -102,9 +109,6 @@ export function isProviderValidForCurrency(
   return CURRENCY_PROVIDER_MAP[currency as Currency] === provider;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PARTICIPANT
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const ATTENDANCE_MODES = [
   'physically',
@@ -129,9 +133,6 @@ export const PARTICIPANT_STATUSES = [
 
 export type ParticipantStatus = (typeof PARTICIPANT_STATUSES)[number];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SCAN
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const SCAN_TYPES = [
   'arrival',
@@ -151,9 +152,6 @@ export const SCAN_RESULTS = [
 
 export type ScanResult = (typeof SCAN_RESULTS)[number];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// STAFF
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const STAFF_ROLES = ['staff', 'admin'] as const;
 

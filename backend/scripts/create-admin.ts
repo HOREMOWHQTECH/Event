@@ -7,17 +7,14 @@ const scrypt = promisify(_scrypt);
 
 
 dotenv.config({ path: '../.env' });
+dotenv.config();
 
-// ── 1. INLINED PASSWORD HASHER ─────────────────────────────────────────────
-// This creates the exact $scrypt$ hash format your auth route expects
 async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   const derived = (await scrypt(password, salt, 64)) as Buffer;
   return `$scrypt$N=16384,r=8,p=1$${salt.toString("base64")}$${derived.toString("base64")}`;
 }
-// ───────────────────────────────────────────────────────────────────────────
 
-// ── 2. INLINED SCHEMA ──────────────────────────────────────────────────────
 const StaffUserSchema = new Schema({
   fullName: { type: String, required: true },
   username: { type: String, required: true, unique: true },
@@ -30,9 +27,27 @@ const StaffUserSchema = new Schema({
 }, { collection: 'staff_users', timestamps: true });
 
 const StaffUser = (mongoose.models.StaffUser || mongoose.model('StaffUser', StaffUserSchema)) as mongoose.Model<any>;
-// ───────────────────────────────────────────────────────────────────────────
 
-async function createAdmin() {
+type StaffRole = 'admin' | 'staff';
+
+function argValue(flag: string): string | undefined {
+  const i = process.argv.indexOf(flag);
+  if (i === -1) return undefined;
+  return process.argv[i + 1];
+}
+
+function hasFlag(flag: string): boolean {
+  return process.argv.includes(flag);
+}
+
+function parseRole(value: string | undefined): StaffRole {
+  const role = (value || 'admin').trim().toLowerCase();
+  if (role === 'admin' || role === 'staff') return role;
+  console.error(`❌ Invalid role "${value}". Use --role admin or --role staff.`);
+  process.exit(1);
+}
+
+async function createStaffUser() {
   const MONGO_URI = process.env.MONGODB_URI || process.env.MONGO_URI;
 
   if (!MONGO_URI) {
@@ -40,49 +55,77 @@ async function createAdmin() {
     process.exit(1);
   }
 
-  const ADMIN_USERNAME = 'admin';
-  const ADMIN_PASSWORD = 'SuperSecretAdminPassword123!'; // Min 12 chars
-  const ADMIN_FULLNAME = 'System Administrator';
-  const ADMIN_EMAIL = 'admin@example.com';
+  const role = parseRole(argValue('--role') || process.env.STAFF_ROLE);
+  const isStaff = role === 'staff';
+  const username = (isStaff ? 'staff' : (argValue('--username') || process.env.STAFF_USERNAME || 'admin')).trim().toLowerCase();
+  const password = isStaff ? 'RegistrationStaff@123!' : (argValue('--password') || process.env.STAFF_PASSWORD || 'SuperSecretAdminPassword123!');
+  const fullName = (isStaff ? 'Registration Staff' : (argValue('--full-name') || process.env.STAFF_FULL_NAME || 'System Administrator')).trim();
+  const emailRaw = (isStaff ? '' : (argValue('--email') || process.env.STAFF_EMAIL || 'admin@example.com')).trim().toLowerCase();
+  const email = emailRaw || undefined;
+  const forceReset = hasFlag('--reset-password');
+
+  if (!/^[a-z0-9._-]{3,64}$/.test(username)) {
+    console.error('❌ Username must be 3-64 chars: a-z, 0-9, dot, underscore, dash.');
+    process.exit(1);
+  }
+  if (password.length < 12) {
+    console.error('❌ Password must be at least 12 characters.');
+    process.exit(1);
+  }
+  if (!fullName) {
+    console.error('❌ Full name is required.');
+    process.exit(1);
+  }
 
   try {
     console.log("⏳ Connecting to database...");
     await mongoose.connect(MONGO_URI);
     console.log("✅ Connected.");
 
-    const existingAdmin = await StaffUser.findOne({ username: ADMIN_USERNAME.toLowerCase() });
-    if (existingAdmin) {
-      console.log(`⚠️ Staff user '${ADMIN_USERNAME}' already exists.`);
+    const existing = await StaffUser.findOne({ username });
+    if (existing) {
+      if (forceReset || isStaff) {
+        existing.passwordHash = await hashPassword(password);
+        existing.role = role;
+        existing.fullName = fullName;
+        if (email) existing.email = email;
+        existing.isActive = true;
+        await existing.save();
+        console.log(`✅ Updated existing user '${username}' (${role}) and reset password.`);
+      } else {
+        console.log(`⚠️ Staff user '${username}' already exists (role: ${existing.role}). Use --reset-password to update it.`);
+      }
       process.exit(0);
     }
 
     console.log("🔐 Hashing password...");
-    const passwordHash = await hashPassword(ADMIN_PASSWORD);
+    const passwordHash = await hashPassword(password);
 
-    console.log("👤 Creating admin user...");
-    const admin = await StaffUser.create({
-      fullName: ADMIN_FULLNAME,
-      username: ADMIN_USERNAME.toLowerCase(),
-      email: ADMIN_EMAIL.toLowerCase(),
+    console.log(`👤 Creating ${role} user...`);
+    const user = await StaffUser.create({
+      fullName,
+      username,
+      ...(email ? { email } : {}),
       passwordHash,
-      role: 'admin',
+      role,
       isActive: true,
     });
 
-    console.log("\n🎉 Admin created successfully!");
+    console.log(`\n🎉 ${role === 'admin' ? 'Admin' : 'Staff'} created successfully!`);
     console.log("--------------------------------------------------");
-    console.log(`Username: ${ADMIN_USERNAME}`);
-    console.log(`Password: ${ADMIN_PASSWORD}`);
-    console.log(`Role:     ${admin.role}`);
+    console.log(`Username: ${username}`);
+    console.log(`Password: ${password}`);
+    console.log(`Role:     ${user.role}`);
+    console.log("Access:   " + (user.role === 'admin' ? 'full admin console' : 'participants, scanner, and ticket lookup'));
     console.log("--------------------------------------------------");
     console.log("You can now log in at /staff/login\n");
 
   } catch (error) {
-    console.error("❌ Failed to create admin:", error);
+    console.error("❌ Failed to create staff user:", error);
+    process.exit(1);
   } finally {
     await mongoose.disconnect();
-    process.exit(0);
   }
 }
 
-createAdmin();
+createStaffUser();

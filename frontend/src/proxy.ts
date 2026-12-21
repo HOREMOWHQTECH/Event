@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Origin of the backend API (from NEXT_PUBLIC_API_BASE). Empty when unset or invalid.
 function apiOrigin(): string {
   const base = process.env.NEXT_PUBLIC_API_BASE;
   if (!base) return "";
@@ -12,17 +11,13 @@ function apiOrigin(): string {
 }
 
 export function proxy(request: NextRequest) {
-  // ── 1. PROXY API REQUESTS TO EXPRESS BACKEND ─────────────────────────────
-  const apiBase = process.env.NEXT_PUBLIC_API_BASE;
-  // If the request is for /api and we have a base URL, forward it immediately.
+  const apiBase = apiOrigin();
   if (request.nextUrl.pathname.startsWith("/api") && apiBase) {
     return NextResponse.rewrite(
       new URL(request.nextUrl.pathname + request.nextUrl.search, apiBase)
     );
   }
-  // ─────────────────────────────────────────────────────────────────────────
 
-  // ── 2. CSP & SECURITY HEADERS ────────────────────────────────────────────
   // Next.js/Turbopack emits inline bootstrap scripts without a nonce. When a
   // nonce is present, browsers ignore 'unsafe-inline', so keep the script
   // sources nonce-free and allow same-origin + inline scripts explicitly.
@@ -40,15 +35,26 @@ export function proxy(request: NextRequest) {
   ]
     .filter(Boolean)
     .join(" ");
+  const imageSource = [
+    "'self'",
+    "data:",
+    "blob:",
+    "https://cdn.jsdelivr.net",
+    "https://unpkg.com",
+    apiOrigin(),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   const policy = [
     "default-src 'self'",
     `script-src ${scriptSource}`,
     `script-src-elem ${scriptSource}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://cdn.jsdelivr.net https://unpkg.com",
+    `img-src ${imageSource}`,
     "font-src 'self' data:",
     `connect-src ${connectSource}`,
-    "frame-src https://challenges.cloudflare.com https://www.google.com",
+    "frame-src https://challenges.cloudflare.com https://www.google.com https://www.youtube.com",
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

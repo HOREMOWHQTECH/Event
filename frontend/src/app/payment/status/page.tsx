@@ -33,7 +33,6 @@ const API_BASE = (process.env.NEXT_PUBLIC_API_BASE || "").replace(/\/+$/, "");
 
 type Phase = "checking" | "pending" | "timeout" | "need_phone" | "failed" | "error" | "ready";
 
-// --- SHARED UI ---
 
 function HelpLine() {
   return (
@@ -52,7 +51,6 @@ function Panel({ children }: { children: React.ReactNode }) {
   );
 }
 
-// --- TICKET CARD ---
 
 function TicketCard({ ticket, bundle }: { ticket: Ticket; bundle: TicketBundle }) {
   const [qr, setQr] = useState<string | null>(null);
@@ -186,7 +184,6 @@ function TicketCard({ ticket, bundle }: { ticket: Ticket; bundle: TicketBundle }
   );
 }
 
-// --- STATUS CONTENT ---
 
 function StatusContent() {
   const params = useSearchParams();
@@ -231,8 +228,15 @@ function StatusContent() {
             setBundle(data.tickets as TicketBundle);
             setMessage(null);
             setPhase("ready");
+          } else if (phone) {
+            setMessage("That phone number doesn't match this registration.");
+            setPhase("need_phone");
+          } else if (attempts.current < 20) {
+            // Paid but ticket bundle not released yet (or verify still finalizing) — keep polling.
+            setPhase("pending");
+            timer.current = setTimeout(() => check(phone), 4000);
           } else {
-            setMessage(phone ? "That phone number doesn't match this registration." : null);
+            setMessage("Payment was confirmed, but your ticket is still being prepared. Please retry in a moment.");
             setPhase("need_phone");
           }
           return;
@@ -252,7 +256,15 @@ function StatusContent() {
           setPhase("timeout");
         }
       } catch (e: any) {
-        setMessage(e?.message || "Could not check payment status.");
+        const msg = e?.message || "Could not check payment status.";
+        // If payment is already confirmed on provider side, keep polling briefly
+        // because webhook/verify may still be finalizing ticket creation.
+        if (attempts.current < 6 && /not found|session|confirm|check/i.test(msg)) {
+          setPhase("pending");
+          timer.current = setTimeout(() => check(phone), 4000);
+          return;
+        }
+        setMessage(msg);
         setPhase("error");
       }
     },
@@ -521,7 +533,6 @@ function StatusContent() {
   );
 }
 
-// --- PAGE ---
 
 export default function PaymentStatusPage() {
   return (

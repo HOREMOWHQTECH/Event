@@ -3,7 +3,10 @@
 import { useEffect, useRef } from "react";
 import type * as Three from "three";
 import { journeyControls } from "@/components/marketing/journey-controls";
-import { getLandingPerformance } from "@/lib/landing-performance";
+import {
+  getLandingPerformance,
+  whenLandingIntroDone,
+} from "@/lib/landing-performance";
 import {
   createFallbackModel,
   createModelInstance,
@@ -11,17 +14,6 @@ import {
   type TravelModelKind,
 } from "@/lib/travel-models";
 
-/**
- * One persistent WebGL layer behind the whole landing page.
- *
- * The page is navy from hero to footer. As each section enters the viewport,
- * this layer eases into a travel "chapter": aircraft over the hero/why section,
- * cars on a road through the people sections, and ships on a sea lane around
- * the CTA/about sections. All motion uses the same damped scroll value and one
- * clock, so vehicles, route guides and the camera stay in time. Scrolling down
- * also lifts the camera like a rising drone, shrinking the whole scene; scrolling
- * up brings it back to normal size.
- */
 
 type SceneName = "hero" | "air" | "road" | "sea" | "arrival";
 
@@ -170,7 +162,7 @@ export function LandingDepth() {
     if (!host) return;
 
     const perf = getLandingPerformance();
-    // Low-power devices keep the flat ScrollTrace; this persistent WebGL layer
+    // Low-power devices keep the static backdrop; this persistent WebGL layer
     // is the most expensive thing on the page, so it is the first to go.
     if (!perf.journeyWebgl) return;
 
@@ -178,6 +170,7 @@ export function LandingDepth() {
     let cleanup = () => {};
 
     (async () => {
+      await whenLandingIntroDone();
       const THREE = await import("three");
       if (disposed) return;
 
@@ -224,7 +217,6 @@ export function LandingDepth() {
         return mat;
       };
 
-      // ---------- Depth layers ----------
       const starLayers: {
         points: Three.Points;
         lines: Three.LineSegments;
@@ -293,7 +285,6 @@ export function LandingDepth() {
         starLayers.push({ points, lines, depth: cfg.depth, speed: cfg.speed });
       });
 
-      // ---------- Core formation (kept subtle behind the cards) ----------
       const core = new THREE.Group();
       root.add(core);
 
@@ -341,7 +332,6 @@ export function LandingDepth() {
       const particles = new THREE.Points(particleGeo, particleMat);
       root.add(particles);
 
-      // ---------- Travel route guides ----------
       const makeRoute = (
         sceneName: SceneName,
         y: number,
@@ -389,7 +379,6 @@ export function LandingDepth() {
         makeRoute("arrival", 1.2, 0.5, 0x8ee3d6, 0.22, 0.25),
       ];
 
-      // ---------- 3D journey filament ----------
       // A single ribbon threads every section waypoint. Scrolling moves the
       // ribbon through the virtual camera; dragging the edge grip orbits it.
       const journey = new THREE.Group();
@@ -487,8 +476,19 @@ export function LandingDepth() {
       }
 
       const waypointColor = new THREE.Color();
+      const pulsePoint = new THREE.Vector3();
+      const camTarget = {
+        x: 0,
+        y: 0,
+        z: 0,
+        pullback: 0,
+        rise: 0,
+        lookX: 0,
+        lookY: 0,
+        roll: 0,
+      };
+      let lastOpacity = -1;
 
-      // ---------- Scroll + section state ----------
       // Cache section offsets and document height instead of reading layout on
       // every scroll frame. getBoundingClientRect()/scrollHeight in a scroll
       // handler forces synchronous layout and is the usual cause of jank.
@@ -616,7 +616,6 @@ export function LandingDepth() {
       const bodyRO = new ResizeObserver(onLoad);
       bodyRO.observe(document.body);
 
-      // ---------- Realistic vehicles ----------
       const vehicles: Vehicle[] = [];
       const modelSources: Three.Object3D[] = [];
 
@@ -675,17 +674,13 @@ export function LandingDepth() {
 
       void loadVehicles();
 
-      const darkColor = new THREE.Color(0x8ee3d6);
-      const lightColor = new THREE.Color(0x0e5f57);
-      const currentColor = darkColor.clone();
-
-      // ---------- Loop ----------
       const timer = new THREE.Timer();
       timer.connect(document);
       let raf = 0;
       let tabVisible = !document.hidden;
 
       let lastRender = 0;
+      let sceneEnvelope = 1;
       const renderInterval = 1000 / perf.fps;
 
       const update = (time: number, step: number, damp: (k: number) => number) => {
@@ -714,6 +709,13 @@ export function LandingDepth() {
         sectionPulse = mix(sectionPulse, Math.sin(sectionProgress * Math.PI), damp(2.5));
         // Stay visible across the landing sections and fade only near the footer.
         const envelope = 1 - smooth((progress - 0.94) / 0.06);
+        sceneEnvelope = envelope;
+        const opacity = Math.min(1, envelope * 2);
+        if (Math.abs(opacity - lastOpacity) > 0.01) {
+          renderer.domElement.style.opacity = String(opacity);
+          lastOpacity = opacity;
+        }
+        if (envelope <= 0.01) return;
         const controls = journeyControls.get();
 
         starLayers.forEach((layer) => {
@@ -760,7 +762,7 @@ export function LandingDepth() {
         journey.rotation.z = Math.sin(time * 0.16) * 0.035 + controls.yaw * 0.05;
         journey.scale.setScalar(mix(journey.scale.x, controls.dragging ? 1.08 : 1, damp(4)));
 
-        const pulsePoint = journeyCurve.getPoint(progress);
+        journeyCurve.getPoint(progress, pulsePoint);
         pulse.position.copy(pulsePoint);
         pulseHalo.position.copy(pulsePoint);
         pulseHalo.scale.setScalar(
@@ -790,23 +792,27 @@ export function LandingDepth() {
           vehicle.group.scale.setScalar(scale);
         });
 
-        const camTarget = SCENES.reduce(
-          (acc, name) => {
-            const cfg = SCENE_CAMERA[name];
-            const shot = CAMERA_SHOTS[name];
-            const w = sceneWeights[name];
-            acc.x += cfg.x * w;
-            acc.y += cfg.y * w;
-            acc.z += cfg.z * w;
-            acc.pullback += shot.pullback * w;
-            acc.rise += shot.rise * w;
-            acc.lookX += shot.lookX * w;
-            acc.lookY += shot.lookY * w;
-            acc.roll += shot.roll * w;
-            return acc;
-          },
-          { x: 0, y: 0, z: 0, pullback: 0, rise: 0, lookX: 0, lookY: 0, roll: 0 }
-        );
+        camTarget.x = 0;
+        camTarget.y = 0;
+        camTarget.z = 0;
+        camTarget.pullback = 0;
+        camTarget.rise = 0;
+        camTarget.lookX = 0;
+        camTarget.lookY = 0;
+        camTarget.roll = 0;
+        for (const name of SCENES) {
+          const cfg = SCENE_CAMERA[name];
+          const shot = CAMERA_SHOTS[name];
+          const w = sceneWeights[name];
+          camTarget.x += cfg.x * w;
+          camTarget.y += cfg.y * w;
+          camTarget.z += cfg.z * w;
+          camTarget.pullback += shot.pullback * w;
+          camTarget.rise += shot.rise * w;
+          camTarget.lookX += shot.lookX * w;
+          camTarget.lookY += shot.lookY * w;
+          camTarget.roll += shot.roll * w;
+        }
         camera.position.x = mix(
           camera.position.x,
           camTarget.x + camTarget.lookX * 0.45 + pointer.x * 0.35 + controls.yaw * 0.55,
@@ -843,15 +849,10 @@ export function LandingDepth() {
         );
         camera.rotation.z = cameraRoll;
 
-        currentColor.copy(darkColor);
-        tracked.forEach(({ mat, base, scene }) => {
-          const sceneWeight = scene ? sceneWeights[scene] : 1;
-          mat.opacity = base * envelope * sceneWeight;
-          if (!scene) {
-            const colored = mat as Three.MeshBasicMaterial | Three.PointsMaterial;
-            colored.color?.copy(currentColor);
-          }
-        });
+        for (const item of tracked) {
+          const sceneWeight = item.scene ? sceneWeights[item.scene] : 1;
+          item.mat.opacity = item.base * envelope * sceneWeight;
+        }
 
         // Waypoint markers brighten as the reader reaches their section, making
         // the connection between sections legible in 3D as well as on the rail.
@@ -895,7 +896,7 @@ export function LandingDepth() {
         const dt = Math.min(timer.getDelta(), 0.05);
         const step = reduceMotion ? 0 : dt;
         update(timer.getElapsed(), step, (k) => (reduceMotion ? 1 : Math.min(1, step * k)));
-        renderer.render(scene, camera);
+        if (sceneEnvelope > 0.01) renderer.render(scene, camera);
         schedule();
       };
       const schedule = () => {

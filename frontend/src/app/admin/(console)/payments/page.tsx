@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { formatMoneyMinor, SupportedCurrency } from "@/config/currencies";
+import { RecoverPaymentForm } from "./recover-payment";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +25,11 @@ type PaymentRow = {
 export default async function AdminPaymentsPage() {
   let payments: PaymentRow[] = [];
   let errorMsg: string | null = null;
+  let token: string | undefined;
 
   try {
     const cookieStore = await cookies();
-    const token = cookieStore.get("staff_token")?.value;
+    token = cookieStore.get("staff_token")?.value;
 
     if (!token) {
       errorMsg = "Missing authentication token.";
@@ -55,9 +57,11 @@ export default async function AdminPaymentsPage() {
       <div>
         <h1 className="text-2xl font-black text-[#111320] tracking-tight">Payments</h1>
         <p className="mt-0.5 text-xs text-gray-500">
-          Verified Paystack payments. No pending or manual-transfer records are stored.
+          Verified online payments (Paystack / Flutterwave). No pending or manual-transfer records are stored.
         </p>
       </div>
+
+      <RecoverPaymentForm token={token ?? ""} />
 
       {errorMsg && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
